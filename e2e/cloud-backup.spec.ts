@@ -54,6 +54,8 @@ test("custom WebDAV settings, connection test, encrypted backup and verified one
   await expect(page.getByRole("heading", { name: "备份恢复", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "云端备份" }).click();
   const panel = page.getByRole("region", { name: "云备份与恢复" });
+  const configuration = panel.getByRole("button", { name: "云端设置", exact: true });
+  if (await configuration.getAttribute("aria-expanded") === "false") await configuration.click();
   await panel.getByLabel("WebDAV 地址").fill(endpoint);
   await panel.getByLabel("备份目录", { exact: true }).fill("backup");
   await panel.getByLabel("WebDAV 账号").fill("e2e-user");
@@ -100,7 +102,13 @@ test("custom WebDAV settings, connection test, encrypted backup and verified one
   const downloaded = await page.request.get(`/api/admin/v1/backups/cloud/files/download?name=${encodeURIComponent(foreign)}`);
   expect(downloaded.status()).toBe(200);
   expect(downloaded.headers()["content-disposition"]).toContain(foreign);
-  expect(downloaded.headers()["content-length"]).toBe(String(remote.get(foreign)!.length));
+  const headers = downloaded.headers();
+  // Next may send a streamed download using chunked framing.
+  if (headers["content-length"]) {
+    expect(headers["content-length"]).toBe(String(remote.get(foreign)!.length));
+  } else {
+    expect(headers["transfer-encoding"]).toBe("chunked");
+  }
   expect(await downloaded.body()).toEqual(remote.get(foreign));
   const downloadEvent = page.waitForEvent("download");
   await panel.getByRole("link", { name: `下载备份 ${legacy}` }).click();

@@ -31,7 +31,7 @@ export async function PostsPageView({ searchParams, classic: classicOverride }: 
               <div className="page-title-row"><h1 className="page-title">随笔</h1></div>
               <span className="page-subtitle page-subtitle--entry-filters">
                 <span className="page-subtitle__text">随笔与杂记 · 共 {total} 篇</span>
-                <Link className="page-subtitle__link page-subtitle__item" href={PUBLIC_ROUTES.rss}>RSS</Link>
+                <Link className="page-subtitle__link page-subtitle__item" href={PUBLIC_ROUTES.postsRss}>RSS</Link>
               </span>
             </div>
             <div className="page-actions"><ClassicEntrySearch label="随笔" /></div>
@@ -73,7 +73,10 @@ export async function PostsPageView({ searchParams, classic: classicOverride }: 
     <div className="mx-auto max-w-[860px] py-8 md:py-12">
       <div className="site-posts-header site-list-heading mb-7 flex items-center justify-between gap-4 border-b border-divider pb-4">
         <h1 className="text-xl font-semibold tracking-[-0.02em] text-foreground">{classic ? "随笔" : "文章"}</h1>
-        <span className="text-sm text-muted">{total} 篇</span>
+        <div className="flex items-center gap-3 text-sm text-muted">
+          <span>{total} 篇</span>
+          <Link className="hover:text-accent" href={PUBLIC_ROUTES.postsRss}>RSS</Link>
+        </div>
       </div>
 
       {shown.length === 0 ? (

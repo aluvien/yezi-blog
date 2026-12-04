@@ -1,9 +1,8 @@
-import { GET as getRss } from "@/app/rss.xml/route";
+import { createRssResponse } from "@/lib/rss";
 
-// 保留经典文章页使用的 RSS 地址，内容与站点根 RSS 完全一致。
 export const runtime = "nodejs";
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 export function GET() {
-  return getRss();
+  return createRssResponse("posts");
 }

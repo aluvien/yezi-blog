@@ -34,7 +34,10 @@ test.after(() => {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 });
 
-test("updateSiteSettings preserves untouched keys, clamps values and normalizes enums", async () => {
+test("updateSiteSettings preserves untouched keys, clamps values and normalizes enums", async (t) => {
+  // Enabling the scheduler must not leave a background check holding the test database.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(async () => { await updateSiteSettings({ qq_music_health_check_enabled: "0" }); });
   await updateSiteSettings({ site_name: "  核心站  ", music_position: "bottom", about_content: "  hello  " });
   let settings = getSiteSettings();
   assert.equal(settings.site_name, "核心站");
