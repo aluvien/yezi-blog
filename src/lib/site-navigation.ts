@@ -13,6 +13,8 @@ export const PUBLIC_ROUTES = {
   about: "/about",
   search: "/search",
   rss: "/rss.xml",
+  postsRss: "/essay/rss.xml",
+  archivesRss: "/archive/rss.xml",
   post: (slug: string) => `/posts/${encodeURIComponent(slug)}`,
   postComments: (slug: string) => `/posts/${encodeURIComponent(slug)}#comments`,
   moment: (id: number | string) => `/moments#moment-${encodeURIComponent(String(id))}`,

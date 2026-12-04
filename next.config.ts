@@ -142,10 +142,8 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      { source: "/essay/rss.xml", destination: "/rss.xml", permanent: true },
-      { source: "/archive/rss.xml", destination: "/rss.xml", permanent: true },
-      { source: "/essay/:slug", destination: "/posts/:slug", permanent: true },
-      { source: "/archive/:slug", destination: "/posts/:slug", permanent: true },
+      { source: "/essay/:slug((?!rss\\.xml$)[^/]+)", destination: "/posts/:slug", permanent: true },
+      { source: "/archive/:slug((?!rss\\.xml$)[^/]+)", destination: "/posts/:slug", permanent: true },
       { source: "/essay", destination: "/posts", permanent: true },
       { source: "/bits", destination: "/moments", permanent: true },
       // 「小记」升级为聚合页 /life；作品成为其下的一类内容，旧地址永久跳转保留兼容。

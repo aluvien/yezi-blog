@@ -79,7 +79,7 @@ export default async function ArchivesPage({ searchParams }: { searchParams: Pro
           <div className="page-header page-header--with-search">
             <div className="page-heading">
               <div className="page-title-row"><h1 className="page-title">归档</h1></div>
-              <span className="page-subtitle page-subtitle--entry-filters"><span className="page-subtitle__text">共 {posts.length} 篇内容</span><Link className="page-subtitle__link page-subtitle__item" href={PUBLIC_ROUTES.rss}>RSS</Link><ClassicEntryTags tags={archiveTags} /></span>
+              <span className="page-subtitle page-subtitle--entry-filters"><span className="page-subtitle__text">共 {posts.length} 篇内容</span><Link className="page-subtitle__link page-subtitle__item" href={PUBLIC_ROUTES.archivesRss}>RSS</Link><ClassicEntryTags tags={archiveTags} /></span>
             </div>
             <div className="page-actions"><ClassicEntrySearch label="归档" /></div>
           </div>
@@ -96,14 +96,16 @@ export default async function ArchivesPage({ searchParams }: { searchParams: Pro
   // those IDs, instead of reading and sorting the entire archive in JS.
   const archivePage = getHomeFeedPage({ offset: (page - 1) * ARCHIVE_PAGE_SIZE, limit: ARCHIVE_PAGE_SIZE, visitorKey });
   const items = archivePage.items;
+  const rssLink = <Link className="text-xs text-muted hover:text-accent" href={PUBLIC_ROUTES.archivesRss}>RSS</Link>;
 
   return <>
     <div className="mobile-home-page md:hidden">
+      <div className="flex justify-end px-4 pb-2">{rssLink}</div>
       <MobileFeed items={items} authorName={authorName} authorAvatar={getAuthorAvatar(siteSettings) || undefined} authorAvatarNoBorder={siteSettings.author_avatar_no_border === "1"} canEdit={isAuthorized} />
       <ArchivePager page={page} hasMore={archivePage.hasMore} />
     </div>
     <div className="mx-auto hidden max-w-[860px] py-8 md:block md:py-12">
-      <PageHeader eyebrow="时间线" title="归档" description="文章与絮语按时间自然排列，方便从头浏览。" trailing={`第 ${page} 页`} />
+      <PageHeader eyebrow="时间线" title="归档" description="文章与絮语按时间自然排列，方便从头浏览。" trailing={<div className="flex items-center gap-3"><span>第 {page} 页</span>{rssLink}</div>} />
       <div>
         {items.map((item) => item.type === "post" ? (
           <div key={`post-${item.value.id}`} className="py-6"><PostEntry post={item.value} commentCount={item.commentCount} canEdit={isAuthorized} /></div>
