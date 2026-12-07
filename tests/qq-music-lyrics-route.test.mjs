@@ -11,6 +11,7 @@ process.env.BLOG_DB_PATH = path.join(root, "data", "blog.db");
 process.env.QQ_MUSIC_AUDIO_CACHE_ENABLED = "0";
 globalThis.AsyncLocalStorage ??= AsyncLocalStorage;
 
+const { qqMusic } = await import("../src/lib/qq-music-provider.ts");
 const { workAsyncStorage } = await import("next/dist/server/app-render/work-async-storage.external.js");
 const { workUnitAsyncStorage } = await import("next/dist/server/app-render/work-unit-async-storage.external.js");
 const { RequestCookies } = await import("next/dist/compiled/@edge-runtime/cookies/index.js");
@@ -70,7 +71,7 @@ test("private cached lyrics still reject expired or missing authorization", asyn
   assert.equal((await requestMusic({ type: "lyric", mid })).status, 403);
 });
 
-test("playback warms lyrics for every queued song with four concurrent upstream requests", async () => {
+test("playback warms lyrics for every queued song with four concurrent upstream requests", async (t) => {
   const mids = Array.from({ length: 6 }, (_, index) => `WarmLyric0${index}`);
   setSiteSettings({ about_content: mids.map((mid) => `qqvip:${mid}:song`).join("\n") });
   upsertQQMusicMetadata(mids.map((mid) => ({ mid, name: "测试", artist: "", cover: "" })));
@@ -79,18 +80,15 @@ test("playback warms lyrics for every queued song with four concurrent upstream 
   const started = [];
   let active = 0;
   let maximumActive = 0;
-  globalThis.fetch = async (input) => {
-    const url = new URL(input);
-    const mid = url.searchParams.get("songmid");
-    if (url.pathname === "/getMusicPlay") return Response.json({ data: { url: `https://dl.stream.qqmusic.qq.com/${mid}.mp3` } });
-    assert.equal(url.pathname, "/getLyric");
+  t.mock.method(qqMusic, "play", async (mid) => ({ data: { url: `https://dl.stream.qqmusic.qq.com/${mid}.mp3` } }));
+  t.mock.method(qqMusic, "lyric", async (mid) => {
     started.push(mid);
     active += 1;
     maximumActive = Math.max(maximumActive, active);
     await gate.promise;
     active -= 1;
-    return Response.json({ data: { lyric: `[00:01.00]${mid}` } });
-  };
+    return { data: { lyric: `[00:01.00]${mid}` } };
+  });
   try {
     for (const mid of mids) assert.equal((await requestMusic({ type: "track", mid })).status, 200);
     assert.equal(started.length, 4);

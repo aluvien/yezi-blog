@@ -40,11 +40,8 @@ def execute(action, spec):
                 raise RuntimeError('面板缺少现代 PM2 项目接口，请更新面板的 Node 项目组件')
         if not Path('/www/server/panel/plugin/nodejs/nodejs_main.py').is_file():
             raise RuntimeError('请先在面板安装 Node.js 版本管理器，再执行同一命令')
-        rows = []
-        for name in ('yezi-blog', 'api_music_yezi_me'):
-            item = public.M('sites').where('name=?', (name,)).find()
-            if item:
-                rows.append({'name': name, 'path': item['path']})
+        item = public.M('sites').where('name=?', ('yezi-blog',)).find()
+        rows = [{'name': 'yezi-blog', 'path': item['path']}] if item else []
         occupied = public.M('domain').where('name=?', (spec['domain'],)).find()
         owner = public.M('sites').where('id=?', (occupied['pid'],)).find() if occupied else None
         default = loader.plugin_run('nodejs', 'get_default_env', None)
@@ -82,12 +79,9 @@ def execute(action, spec):
             raise RuntimeError('面板未保存项目记录')
         return {'ok': True}
     if action == 'status':
-        model = Projects()
-        result = {}
-        for name in ('yezi-blog', 'api_music_yezi_me'):
-            state = model.get_project_stat(public.dict_obj({'project_name': name}))
-            result[name] = bool(state and state.get('run'))
-        return result
+        project = public.M('sites').where('name=?', ('yezi-blog',)).find()
+        state = Projects().get_project_stat(project) if project else None
+        return {'yezi-blog': bool(state and state.get('run'))}
     raise ValueError('Unknown panel action')
 
 

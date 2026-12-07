@@ -28,13 +28,13 @@ class InstallerTests(unittest.TestCase):
 
     def receipt(self):
         self.root.mkdir()
-        state = {'format': 1, 'root': str(self.root), 'music': str(self.music), 'domain': 'test.example',
-                 'port': 3030, 'music_port': 3200, 'https': False, 'steps': []}
+        state = {'format': 2, 'root': str(self.root), 'domain': 'test.example',
+                 'port': 3030, 'https': False, 'steps': []}
         install.atomic_write(self.root / install.RECEIPT, json.dumps(state))
         return state
 
     def read(self):
-        return install.read_receipt(self.root, self.music, 'test.example', 3030, 3200, False)
+        return install.read_receipt(self.root, 'test.example', 3030, False)
 
     def test_domain_and_path_cannot_inject_panel_shell_or_nginx(self):
         for value in ('example.com;id', 'example.com\nroot /;', 'https://example.com', '../x', 'a.*.com', 'a_1.com', 'a..com'):
@@ -56,22 +56,24 @@ class InstallerTests(unittest.TestCase):
             self.read()
         self.assertEqual((self.root / '.env.local').read_text(), 'do-not-overwrite')
 
-    def test_resume_requires_matching_parameters_and_music_ownership(self):
+    def test_resume_requires_matching_parameters(self):
         self.receipt()
         self.assertIsNotNone(self.read())
         with self.assertRaises(install.InstallError):
-            install.read_receipt(self.root, self.music, 'other.example', 3030, 3200, False)
+            install.read_receipt(self.root, 'other.example', 3030, False)
         self.music.mkdir()
         (self.music / 'existing.js').touch()
-        with self.assertRaises(install.InstallError):
-            self.read()
-        install.atomic_write(self.music / install.RECEIPT, json.dumps({'root': str(self.root)}))
         self.assertIsNotNone(self.read())
 
-    def test_overlapping_directories_rejected(self):
-        for a, b in ((self.root, self.root), (self.root, self.root / 'music'), (self.music / 'blog', self.music)):
-            with self.assertRaises(install.InstallError):
-                install.validate_locations(a, b)
+    def test_legacy_receipt_uses_original_installer_for_incomplete_install(self):
+        state = self.receipt()
+        state['format'] = 1
+        (self.root / install.RECEIPT).write_text(json.dumps(state))
+        with self.assertRaises(install.InstallError):
+            self.read()
+        state['complete'] = True
+        (self.root / install.RECEIPT).write_text(json.dumps(state))
+        self.assertEqual(self.read(), state)
 
     def test_private_write_and_symlink_refusal(self):
         target = self.base / '.env.local'
@@ -85,18 +87,18 @@ class InstallerTests(unittest.TestCase):
 
     def test_unique_secrets_and_current_machine_paths(self):
         node = Path('/www/server/nodejs/v22.23.3')
-        first = dict(line.split('=', 1) for line in install.environment_file(self.root, 'test.example', 3031, 3201, node, True).splitlines())
-        second = dict(line.split('=', 1) for line in install.environment_file(self.root, 'test.example', 3031, 3201, node, True).splitlines())
+        first = dict(line.split('=', 1) for line in install.environment_file(self.root, 'test.example', 3031, node, True).splitlines())
+        second = dict(line.split('=', 1) for line in install.environment_file(self.root, 'test.example', 3031, node, True).splitlines())
         for key in ('ADMIN_PASSWORD', 'DATA_BACKUP_KEY', 'QQ_MUSIC_SIGNING_KEY'):
             self.assertNotEqual(first[key], second[key])
         self.assertEqual(first['BLOG_DB_PATH'], str(self.root / 'data/blog.db'))
         self.assertEqual(first['PM2_HOME'], '/root/.pm2')
         self.assertEqual(first['DEPLOY_DIRECT_HTTP'], 'false')
         self.assertEqual(first['SESSION_COOKIE_SECURE'], 'true')
-        self.assertEqual(first['QQ_MUSIC_API_URL'], 'http://127.0.0.1:3201')
+        self.assertNotIn('QQ_MUSIC_API_URL', first)
 
     def test_ecosystem_keeps_secrets_out_of_pm2_and_binds_loopback(self):
-        text = install.ecosystem('yezi-blog', self.root, Path('/opt/node'), 3030, True)
+        text = install.ecosystem('yezi-blog', self.root, Path('/opt/node'), 3030)
         self.assertIn('"HOSTNAME": "127.0.0.1"', text)
         self.assertIn('name: "yezi-blog",', text)
         self.assertNotIn('ADMIN_PASSWORD', text)
@@ -146,11 +148,11 @@ class InstallerTests(unittest.TestCase):
     def test_collision_never_adopts_same_named_process(self):
         apps = [{'name': 'yezi-blog', 'pid': 42, 'pm2_env': {'pm_cwd': str(self.root)}}]
         with self.assertRaises(install.InstallError):
-            install.check_services(apps, self.root, self.music, False)
-        install.check_services(apps, self.root, self.music, True)
+            install.check_services(apps, self.root, False)
+        install.check_services(apps, self.root, True)
         apps[0]['pm2_env']['pm_cwd'] = '/other/site'
         with self.assertRaises(install.InstallError):
-            install.check_services(apps, self.root, self.music, True)
+            install.check_services(apps, self.root, True)
 
     def test_port_collision_requires_owned_pid(self):
         output = 'State Recv-Q Send-Q Local Peer Process\nLISTEN 0 511 127.0.0.1:3030 0.0.0.0:* users:(("node",pid=99,fd=1))'

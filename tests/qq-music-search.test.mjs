@@ -10,6 +10,7 @@ process.env.BLOG_DB_PATH = path.join(root, "data", "blog.db");
 process.env.QQ_MUSIC_SESSION_PATH = path.join(root, "data", "qq-session.json");
 process.env.ADMIN_API_TOKEN = "search-admin-token-with-at-least-thirty-two-characters";
 
+const { qqMusic } = await import("../src/lib/qq-music-provider.ts");
 const { searchQQTracks } = await import("../src/lib/qq-music-api.ts");
 const { saveQQMusicSession } = await import("../src/lib/qq-music-session.ts");
 const { GET } = await import("../src/app/api/admin/qq-music/route.ts");
@@ -68,7 +69,7 @@ test("a valid empty result remains empty without trying a broken legacy service"
   assert.equal(calls, 1);
 });
 
-test("failed or malformed desktop responses fall back to the existing sidecar", async () => {
+test("failed or malformed desktop responses fall back to the in-process search provider", async (t) => {
   const failures = [
     () => new Response("upstream failed", { status: 500 }),
     () => new Response("invalid json"),
@@ -80,26 +81,24 @@ test("failed or malformed desktop responses fall back to the existing sidecar", 
   ];
   for (const failure of failures) {
     let calls = 0;
-    globalThis.fetch = async (url, init) => {
+    globalThis.fetch = async () => { calls += 1; return failure(); };
+    const fallback = t.mock.method(qqMusic, "search", async (key, limit) => {
       calls += 1;
-      if (calls === 1) return failure();
-      assert.equal(new URL(url).pathname, "/getSearchByKey");
-      assert.equal(new URL(url).searchParams.get("key"), "鲜花");
-      assert.equal(new URL(url).searchParams.get("limit"), "3");
-      assert.equal(new Headers(init.headers).get("x-custom-cookie"), null);
-      return Response.json(legacy);
-    };
+      assert.equal(key, "鲜花");
+      assert.equal(limit, 3);
+      return legacy;
+    });
     const tracks = await searchQQTracks("鲜花", 3);
     assert.equal(tracks[0].mid, song.mid);
     assert.equal(calls, 2);
+    fallback.mock.restore();
   }
 });
 
-test("an unavailable search reports an error instead of pretending there are no matches", async () => {
+test("an unavailable search reports an error instead of pretending there are no matches", async (t) => {
   for (const fallback of [{ code: 500, data: { song: { list: [] } } }, { error: "private-upstream-detail" }]) {
-    let calls = 0;
-    globalThis.fetch = async () => ++calls === 1
-      ? new Response("failed", { status: 500 }) : Response.json(fallback);
+    globalThis.fetch = async () => new Response("failed", { status: 500 });
+    t.mock.method(qqMusic, "search", async () => fallback);
     await assert.rejects(searchQQTracks("鲜花"), { message: "QQ 音乐歌曲搜索暂不可用，请稍后重试" });
   }
 });

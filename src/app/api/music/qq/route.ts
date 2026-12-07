@@ -1,3 +1,4 @@
+import { qqMusic } from "@/lib/qq-music-provider";
 import fs from "node:fs";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
@@ -30,7 +31,6 @@ import {
   normalizeQQAudio,
   normalizeQQCover,
   normalizeQQSearchTracks,
-  qqMusicRequest,
   singerNames,
   type JsonRecord,
   unwrapData,
@@ -59,7 +59,7 @@ const lyricWarmTasks = new Map<string, Promise<void>>();
 const lyricWarmQueue = new Set<string>();
 
 async function fetchAndCacheLyric(mid: string, signal?: AbortSignal): Promise<string> {
-  const raw = await qqMusicRequest("/getLyric", { query: { songmid: mid, isFormat: "1" }, signal });
+  const raw = await qqMusic.lyric(mid, signal);
   const lyric = findString(unwrapData(raw), ["lyric", "lrc"]).slice(0, 512 * 1024);
   if (lyric) upsertQQMusicLyricCache(mid, lyric);
   return lyric;
@@ -172,7 +172,7 @@ function trackInfo(raw: unknown, mid: string) {
   // batchGetSongInfo returns an array on newer qq-music-api releases, while
   // older builds wrap the actual song below songInfo / track_info. Keep this
   // intentionally permissive so the visible card does not lose its metadata
-  // merely because the sidecar changed its response envelope.
+  // merely because upstream changed its response envelope.
   const song = songRecord(data)
     ?? findRecord(data, ["track_info", "trackInfo", "songinfo", "songInfo", "song", "info"])
     ?? asRecord(data)
@@ -247,7 +247,7 @@ function degradedAudioTrack(mid: string) {
 /**
  * qq-music-api 的 batchGetSongInfo 在部分部署中会成功返回但不携带详情。
  * QQ 的公开单曲详情接口不需要登录 Cookie，作为“仅补展示信息”的后备；
- * 播放地址仍始终由已登录的本地 sidecar 获取。
+ * 播放地址仍始终由博客内的 QQ 音乐模块 获取。
  */
 async function publicTrackInfo(mid: string, signal?: AbortSignal): Promise<ReturnType<typeof trackInfo> | null> {
   try {
@@ -276,7 +276,7 @@ async function publicTrackInfo(mid: string, signal?: AbortSignal): Promise<Retur
 async function resolveTrackMetadata(mid: string, signal?: AbortSignal): Promise<ReturnType<typeof trackInfo>> {
   const cached = cachedTrackMetadata(mid);
   if (cached) return cached;
-  const infoRaw = await qqMusicRequest("/batchGetSongInfo", { method: "POST", body: { songs: [[mid]] }, signal });
+  const infoRaw = await qqMusic.songInfo(mid, signal);
   const primaryInfo = trackInfo(infoRaw, mid);
   const fallbackInfo = (!primaryInfo.artist || !primaryInfo.cover || primaryInfo.name === "QQ 音乐")
     ? await publicTrackInfo(mid, signal)
@@ -371,7 +371,7 @@ function cachePlaylistSongs(playlistId: string, songs: JsonRecord[]) {
 async function resolvePlaylistMetadata(playlistId: string, signal: AbortSignal) {
   const cached = cachedPlaylistMetadata(playlistId);
   if (cached) return cached;
-  const raw = await qqMusicRequest("/getSongListDetail", { query: { disstid: playlistId }, signal });
+  const raw = await qqMusic.playlist(playlistId, signal);
   const songs = playlistSongs(raw);
   if (songs.length === 0) throw new Error("QQ 音乐歌单没有返回歌曲");
   return cachePlaylistSongs(playlistId, songs);
@@ -399,7 +399,7 @@ async function resolvePlaylistTrack(song: JsonRecord, signal: AbortSignal): Prom
   }
 
   try {
-    const raw = await qqMusicRequest("/getMusicPlay", { query: { songmid: mid, quality: "320" }, signal });
+    const raw = await qqMusic.play(mid, signal);
     const url = playbackUrl(raw);
     if (!url) throw new Error("播放地址不可用");
     // 正常路径始终实时走 QQ；解析成功时顺手留一份降级副本。
@@ -476,7 +476,7 @@ async function resolvePlaylist(disstid: string, signal: AbortSignal) {
   const cached = playlistCache.get(disstid);
   if (cached && cached.expiresAt > Date.now()) return cached.data;
 
-  const raw = await qqMusicRequest("/getSongListDetail", { query: { disstid }, signal });
+  const raw = await qqMusic.playlist(disstid, signal);
   const songs = playlistSongs(raw);
   if (songs.length === 0) throw new Error("QQ 音乐歌单没有返回歌曲");
   // 先一次性保存完整展示快照；后续页面刷新只读取本站数据库。
@@ -602,7 +602,7 @@ export async function GET(request: Request) {
         const cached = cachedTrackMetadata(mid);
         const [info, playRaw] = await Promise.all([
           cached ? Promise.resolve(cached) : resolveTrackMetadata(mid, signal),
-          qqMusicRequest("/getMusicPlay", { query: { songmid: mid, quality: "320" }, signal }),
+          qqMusic.play(mid, signal),
         ]);
         const audio = playbackUrl(playRaw);
         if (!audio) throw new Error("播放地址不可用");

@@ -1,6 +1,6 @@
 # 新服务器一键安装
 
-目标流程：**安装博客与音乐服务 → 打开后台 → 恢复备份**。支持 Debian 11+、Ubuntu 22.04+ 的 x86_64 / arm64 服务器，包含普通 Linux、宝塔和 aaPanel。
+目标流程：**安装内置 QQ 音乐的博客 → 打开后台 → 恢复备份**。支持 Debian 11+、Ubuntu 22.04+ 的 x86_64 / arm64 服务器，包含普通 Linux、宝塔和 aaPanel。
 
 以下远程命令从 GitHub `main` 获取安装器与网站源码。已有完整源码时，也可以在源码目录执行 `sudo python3 scripts/install/install.py --domain example.com`。
 
@@ -29,8 +29,8 @@ HTTP 安装后，在面板配置 HTTPS，并将博客 `.env.local` 中的 `NEXT_
 1. 检查操作系统、CPU、至少 6 GiB 可用空间、内存与 swap 合计至少 2 GiB、目录、端口和同名进程。不会升级操作系统或自动添加 swap。
 2. 自动识别面板，优先复用已有的 Node 22.23.3 或更高的 22.x；没有则从 Node 官方下载 22.23.3 并验证 SHA-256。安装编译工具，确保 SQLite 原生模块可以针对当前 glibc 编译。
 3. 安装博客及锁定版本的 QQ 音乐 API 3.1.0，生成随机后台密码、签名密钥和当前服务器的绝对路径配置，完成生产构建。
-4. 使用同一个 root PM2、`PM2_HOME=/root/.pm2` 和明确的 Node 路径，启动 `yezi-blog`、`api_music_yezi_me`。未安装 PM2 时安装 7.0.4。音乐服务只监听回环地址。
-5. 面板环境通过面板自身的项目接口登记两个服务，设置命令行 Node，校验面板状态；普通 Linux 自动安装 Nginx。创建反向代理，支持最大 1 GiB 请求体，便于上传恢复包。
+4. 使用同一个 root PM2、`PM2_HOME=/root/.pm2` 和明确的 Node 路径，启动 `yezi-blog`。未安装 PM2 时安装 7.0.4。博客只监听回环地址。
+5. 面板环境通过面板自身的项目接口登记博客项目，设置命令行 Node，校验面板状态；普通 Linux 自动安装 Nginx。创建反向代理，支持最大 1 GiB 请求体，便于上传恢复包。
 6. 可选自动申请 HTTPS，配置续期及 Nginx 重载。保存 PM2 开机启动，检查博客、音乐和域名反向代理。安装完成不填充演示数据。
 
 宝塔/aaPanel 须已安装 **Nginx 和 Node.js 版本管理器组件**，并支持新版 PM2 项目接口。Node 运行时和 PM2 本身可由安装器安装。面板组件缺失、旧面板接口不兼容时，会在安装前明确提示；不会另装一套系统 Nginx 与面板争抢端口。兼容依据：宝塔当前项目接口、[aaPanel Node 项目文档](https://www.aapanel.com/docs/Function/Node.html)及其公开 PM2 模块；不同面板版本仍需要实际验收。
@@ -38,9 +38,7 @@ HTTP 安装后，在面板配置 HTTPS，并将博客 `.env.local` 中的 `NEXT_
 | 项目 | 默认值 |
 | --- | --- |
 | 博客目录 | `/www/wwwroot/example.com` |
-| 音乐目录 | `/www/wwwroot/api.music.example.com` |
 | 博客端口 | `127.0.0.1:3030` |
-| 音乐端口 | `127.0.0.1:3200` |
 | 后台 | `https://example.com/admin`（未选择 HTTPS 时为 HTTP） |
 | 后台密码 | 完成时在交互终端显示；也保存在博客目录 `.env.local` 的 `ADMIN_PASSWORD`，权限 0600 |
 
@@ -48,8 +46,8 @@ HTTP 安装后，在面板配置 HTTPS，并将博客 `.env.local` 中的 `NEXT_
 
 ```bash
 sudo python3 scripts/install/install.py --domain example.com \
-  --dir /www/wwwroot/yezi.me --music-dir /www/wwwroot/api.music.yezi.me \
-  --port 3030 --music-port 3200
+  --dir /www/wwwroot/yezi.me \
+  --port 3030
 ```
 
 已有目录可以为空；非空目录、已绑定的同域名、其他服务占用端口、已有同名项目都会停止安装。不会自动接管已有博客。已有 root PM2 和开机服务必须与所选 Node 环境一致，避免影响服务器其他程序。

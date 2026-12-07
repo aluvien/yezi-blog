@@ -55,7 +55,7 @@ Next.js 16（App Router）· React 19 · TypeScript · Tailwind CSS v4 · better
 
 ## 新服务器安装
 
-新服务器可使用[一键安装](docs/one-command-install.md)，自动安装博客、QQ 音乐服务和运行依赖，识别宝塔/aaPanel 并登记两个 PM2 项目。安装后进入后台「设置 → 备份与恢复」恢复旧站数据。安装器只用于新环境；已有网站继续使用后台「同步 GitHub」。
+新服务器可使用[一键安装](docs/one-command-install.md)，自动安装含 QQ 音乐的博客和运行依赖，在宝塔/aaPanel 登记一个 yezi-blog 项目。安装后进入后台「设置 → 备份与恢复」恢复旧站数据。安装器只用于新环境；已有网站继续使用后台「同步 GitHub」。
 
 支持 Debian 11+、Ubuntu 22.04+，以及 x86_64 / arm64。宝塔/aaPanel 需已有 Nginx、Node.js 版本管理器及新版 PM2 项目功能；Node 运行时、PM2 和编译依赖由安装器准备。建议至少预留 6 GiB 磁盘空间，内存与 swap 合计至少 2 GiB。
 
@@ -67,7 +67,7 @@ curl -fsSL https://raw.githubusercontent.com/aluvien/yezi-blog/main/scripts/inst
 
 该命令自动申请 HTTPS 证书，需公网 80/443 端口可达，并同意 [Let’s Encrypt 服务条款](https://letsencrypt.org/repository/)。如需由宝塔/aaPanel 管理证书，去掉 `--https --accept-acme-terms`，先完成 HTTP 安装，再按[说明](docs/one-command-install.md)配置 HTTPS。
 
-默认目录为 `/www/wwwroot/example.com` 和 `/www/wwwroot/api.music.example.com`，后台入口为 `/admin`。初始密码在安装完成时显示，也保存在博客 `.env.local` 的 `ADMIN_PASSWORD` 中。安装会保护已有目录和同名项目；中断后可用相同参数继续。
+默认目录为 `/www/wwwroot/example.com`，后台入口为 `/admin`。初始密码在安装完成时显示，也保存在博客 `.env.local` 的 `ADMIN_PASSWORD` 中。安装会保护已有目录和同名项目；中断后可用相同参数继续。
 
 迁移旧站时，进入后台「设置 → 备份与恢复」上传完整备份，或配置 WebDAV 并导入旧站恢复密钥。恢复保留新服务器的环境文件和 PM2 配置，Telegram、LLM、Apple 推送等密钥需对照备份配置补回。详见[安装、恢复流程与验证范围](docs/one-command-install.md)。
 
@@ -81,14 +81,7 @@ npm run dev                        # http://localhost:3030
 # 生产模式：先 npm run build，再 npm start
 ```
 
-本地同时运行网站和 QQ 音乐 API 时，先在一个终端启动内置的 QQ Music API（默认 3200 端口），再在另一个终端启动博客（默认 3030 端口）：
-
-```bash
-npm run dev:qq-music
-npm run build && npm start
-```
-
-QQ 音乐服务只需要监听 `127.0.0.1`，不要把 3200 端口暴露到公网。
+本地运行 `npm run dev` 即可使用 QQ 音乐。搜索、扫码登录和播放授权由博客进程处理。
 
 后台入口 `http://localhost:3030/admin`，密码为 `.env.local` 中的 `ADMIN_PASSWORD`。
 
@@ -135,7 +128,6 @@ Playwright、性能和 standalone 测试均使用独立的临时 SQLite 数据�
 | `API_CORS_ORIGIN` | 可选的 App/Web API 跨域来源；不设置时仅允许同源访问 | 空（同源） |
 | `TRUST_PROXY` | 是否信任 Nginx/Cloudflare 覆盖后的 `X-Real-IP`、`X-Forwarded-For`；直连 Node 端口保持关闭。GitHub 同步部署会强制要求反代模式下为 `true`（或显式 `DEPLOY_DIRECT_HTTP=true` 豁免） | `false` |
 | `HOSTNAME` | Node 监听地址；PM2/裸机默认只监听回环，容器内需显式使用 `0.0.0.0` | `127.0.0.1` |
-| `QQ_MUSIC_API_URL` | 自建 QQ Music API 的本机地址；后台扫码登录和 `qqvip` 音乐播放使用 | `http://127.0.0.1:3200` |
 | `QQ_MUSIC_SESSION_PATH` | QQ 扫码会话文件路径；留空时放在数据库同目录，必须持久化且不可公开访问 | `data/qq-music-session.json` |
 | `QQ_MUSIC_HEALTH_CHECK_MID` | 用于验证 QQ Cookie 真实播放授权的歌曲 MID；建议选择一首可稳定播放的歌曲 | 内置测试歌曲 |
 | `QQ_MUSIC_SIGNING_KEY` | 歌词短时授权签名密钥，生产建议至少 32 个随机字符 | 进程临时密钥 |
@@ -193,8 +185,8 @@ Bilibili 支持完整视频 URL、BV/av ID 和分 P 参数，YouTube 支持完�
 
 接入后：
 
-1. 在“设置 → 音乐设置”选择“使用手机 QQ 扫码”或“使用 QQ 音乐 App 扫码”。QQ 音乐 App 通道由博客 Node 进程直接连接 `u.y.qq.com` 与 `mu.y.qq.com`，不会修改或重启现有 QQ Music API 服务。
-2. 扫码并确认；登录信息保存在服务器权限为 `600` 的会话文件中。QQ 音乐 App 通道同时保存完整凭据和设备上下文，重启后仍可恢复，并使用同版本原生接口获取播放地址；手机 QQ 通道继续使用现有音乐服务。网站数据库、访客浏览器和 Telegram 均不会保存或收到凭据。
+1. 在“设置 → 音乐设置”选择“使用手机 QQ 扫码”或“使用 QQ 音乐 App 扫码”。QQ 音乐 App 通道由博客 Node 进程直接连接 `u.y.qq.com` 与 `mu.y.qq.com`。
+2. 扫码并确认；登录信息保存在服务器权限为 `600` 的会话文件中。QQ 音乐 App 通道同时保存完整凭据和设备上下文，重启后仍可恢复，并使用同版本原生接口获取播放地址；手机 QQ 通道通过博客内置的 Web SDK 取链。网站数据库、访客浏览器和 Telegram 均不会保存或收到凭据。
 3. 在文章或想法编辑器点击“+ 音乐 → QQ 音乐搜索”，选择歌曲即可插入。
 4. 插入的格式为 `qqvip:歌曲MID:song` 或 `qqvip:歌单ID:playlist`。前台只有在用户真正播放时才由本站 `/api/music/qq` 服务端接口临时解析播放地址，并带有限频保护；歌曲名称、歌手和封面等稳定元数据会写入 SQLite 缓存，临时播放地址和 Cookie 不会写入数据库。
 
@@ -471,44 +463,11 @@ PM2/裸机默认 `HOSTNAME=127.0.0.1`，操作系统防火墙和安全组也应�
 
 Nginx 反向代理示例见 `deploy/nginx.conf.example`。文件上限为 20 MiB、应用 multipart 请求上限 21 MiB、Next Proxy/Nginx 上限 22 MiB；公开入口必须经过 Nginx，由其在缓冲完整请求前拒绝超限上传。上线后在后台「设置 → 站点设置 → 网站地址」保存正式地址，站点链接、备份标识和 Telegram 通知立即使用新地址，无需再次构建或重启。域名解析、反向代理和证书仍需在服务器上配置。
 
-### 可选：部署 QQ Music API（宝塔 / PM2）
+### QQ 音乐与宝塔
 
-QQ Music API 应作为博客之外的本机服务运行，**不要**放在博客 Git 工作目录中，避免博客同步代码时影响它的依赖或登录态。以下示例适用于宝塔面板已安装 Node.js 22 和 PM2 的服务器：
+博客在 `yezi-blog` 进程内处理 QQ 音乐请求。播放器优先使用 QQ 直链。取链失败或浏览器无法播放直链时，有本地音频副本的歌曲会使用博客缓存。
 
-```bash
-mkdir -p /www/wwwroot/services
-cd /www/wwwroot/services
-git clone https://github.com/yakult-green-tea/qq-music-api.git
-cd qq-music-api
-npm ci
-npm run build
-
-PORT=3200 PM2_HOME=/root/.pm2 pm2 start npm \
-  --name qq-music-api \
-  --cwd /www/wwwroot/services/qq-music-api \
-  -- run start
-PM2_HOME=/root/.pm2 pm2 save
-```
-
-确认服务可用：
-
-```bash
-curl http://127.0.0.1:3200/getHotkey
-```
-
-博客默认连接 `http://127.0.0.1:3200`，无需额外配置；若服务端口不同，在博客 `.env.local` 中设置：
-
-```bash
-QQ_MUSIC_API_URL=http://127.0.0.1:3201
-```
-
-安全要求：
-
-- 不要在宝塔防火墙开放 `3200`，也不要为这个 API 单独绑定公网域名。
-- 只让博客服务通过 `127.0.0.1` 调用 QQ Music API；扫码、Cookie 查询和搜索接口均由博客后台管理员权限保护。
-- `data/qq-music-session.json` 是登录会话文件，权限应为 `600`；它与 `blog.db` 一样需要保留在持久化目录，但绝不能提交到 Git 或暴露为静态文件。
-- `data/qq-music-native-device.json` 是 QQ 音乐 App 扫码使用的稳定设备信息，同样只保存在服务器并由完整数据备份加密归档；该功能不要求修改或升级 3200 端口的现有服务。
-- 更新此服务时只在它自己的目录执行 `git pull --ff-only`、`npm ci`、`npm run build`、`pm2 restart qq-music-api --update-env`；不要把 QQ Cookie 或其配置文件提交到博客仓库。
+从双进程部署升级时，先在后台验证搜索、扫码登录和播放，再停用旧的音乐项目。保留博客数据目录中的 `qq-music-session.json` 和 `qq-music-native-device.json`，以便重启后继续使用原账号。
 
 ### 可选：Telegram 管理员提醒
 

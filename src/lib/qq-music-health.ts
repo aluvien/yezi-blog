@@ -1,8 +1,9 @@
+import { qqMusic } from "@/lib/qq-music-provider";
 import { currentDataEpoch, dataWriteRejection } from "@/lib/cloud-restore-guard";
 import fs from "node:fs";
 import path from "node:path";
 import { getQQMusicSession } from "@/lib/qq-music-session";
-import { findString, normalizeQQAudio, qqMusicRequest, unwrapData } from "@/lib/qq-music-api";
+import { findString, normalizeQQAudio, unwrapData } from "@/lib/qq-music-api";
 import { canManageFromNotificationChat, escapeTelegramHtml, isTelegramConfigured, sendTelegramMessage } from "@/lib/telegram";
 import { QQ_MUSIC_WEB_SOURCE, withSource } from "@/lib/service-source";
 import { inspectQQMusicAccount } from "@/lib/qq-music-credential";
@@ -30,7 +31,7 @@ export type QQMusicHealthAlertState = {
 
 // A health check is meaningful only when it obtained an actual playable URL.
 // “Unverified” therefore requires attention too: it covers an upstream response
-// without a URL and protocol errors that are not a proven local-sidecar outage.
+// without a URL and protocol errors that are not a proven network outage.
 const FAILURE_STATUSES = new Set<QQMusicHealthStatus>(["missing_session", "expired", "unavailable", "unverified", "playback_unavailable"]);
 const REPEAT_ALERT_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PROBE_MID = "004a8wRo02vuxG";
@@ -85,7 +86,7 @@ function probeMid(): string {
   return configured && /^[A-Za-z0-9_-]{6,80}$/.test(configured) ? configured : DEFAULT_PROBE_MID;
 }
 
-/** Only connection/timeout failures mean the local sidecar is unavailable. */
+/** Only connection/timeout failures mean QQ Music is unreachable. */
 function isServiceUnavailable(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? "");
   return /fetch failed|econnrefused|econnreset|enotfound|network|timeout|timed out|aborted/i.test(message);
@@ -118,10 +119,7 @@ export async function inspectQQMusicHealth(): Promise<QQMusicHealthResult> {
     return { ...base, status: "expired", detail: withSource("QQ 音乐已拒绝当前登录凭据；自动续期若未恢复，请重新扫码", QQ_MUSIC_WEB_SOURCE) };
   }
   try {
-    // The sidecar accepts `songmid` (lowercase), exactly like the front-end
-    // player route. `songMID` happens to work on some releases but is rejected
-    // as a bad request on others, which previously looked like an outage.
-    const raw = await qqMusicRequest("/getMusicPlay", { query: { songmid: probeMid(), quality: "320" } });
+    const raw = await qqMusic.play(probeMid());
     const data = unwrapData(raw);
     const audioUrl = normalizeQQAudio(findString(data, ["url", "purl", "play_url"]));
     if (/^https?:\/\//i.test(audioUrl)) {
@@ -138,9 +136,6 @@ export async function inspectQQMusicHealth(): Promise<QQMusicHealthResult> {
     };
   } catch (error) {
     return {
-      // A non-2xx response from the sidecar or QQ upstream is not proof that
-      // the sidecar itself is down, but it still means playback was not
-      // verified and must be surfaced through the Telegram health alert.
       status: isServiceUnavailable(error) ? "unavailable" : "unverified",
       ...base,
       detail: withSource(`${account.status === "valid" ? "账号登录有效；" : ""}${isServiceUnavailable(error) ? "无法连接 QQ 音乐播放服务，请检查服务或网络" : "播放检测未完成，请检查音乐服务接口"}`, QQ_MUSIC_WEB_SOURCE),
@@ -225,7 +220,7 @@ export function qqMusicHealthStatusLabel(status: QQMusicHealthStatus): string {
  * 上一次健康检查是否已经证明登录态不可用。
  *
  * 音频缓存的降级播放用它做短路：Cookie 失效时实时解析必然失败，而
- * qqMusicRequest 的超时是 12 秒，不短路会让访客白等一次注定失败的请求。
+ * QQ 播放请求的超时是 12 秒，不短路会让访客白等一次注定失败的请求。
  * 只认「未登录」和「Cookie 已失效」两种状态；服务不可用属于另一类故障，
  * 那条路径通常立即失败，交给正常的 try/fallback 处理即可。
  */

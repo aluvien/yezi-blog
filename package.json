@@ -6,9 +6,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "postinstall": "node scripts/ensure-sqlite.mjs && node scripts/patch-aplayer.mjs",
+    "postinstall": "node scripts/ensure-sqlite.mjs && node scripts/patch-aplayer.mjs && node scripts/patch-qq-music.mjs",
     "dev": "next dev -p 3030",
-    "dev:qq-music": "node scripts/start-local-qq-music-api.mjs",
     "build": "node scripts/build.mjs",
     "start": "node scripts/start-standalone.mjs",
     "deploy": "node scripts/deploy-in-place.mjs",
@@ -32,6 +31,7 @@
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
+    "@sansenjian/qq-music-api": "2.4.0",
     "@yakult-green-tea/qq-music-api": "3.1.0",
     "aplayer": "^1.10.1",
     "better-sqlite3": "^13.0.3",

@@ -13,9 +13,10 @@ process.env.ADMIN_API_TOKEN = "account-data-admin-token-at-least-thirty-two-char
 
 const require = createRequire(import.meta.url);
 const nativeRoot = path.dirname(require.resolve("@yakult-green-tea/qq-music-api/package.json"));
+const { qqMusic } = await import("../src/lib/qq-music-provider.ts");
 const { createAndroidDevice } = require(path.join(nativeRoot, "dist/src/services/auth/androidDevice.js"));
 const { saveQQMusicSession, getQQMusicSession } = await import("../src/lib/qq-music-session.ts");
-const { searchQQTracks, searchQQPlaylists, qqMusicRequest } = await import("../src/lib/qq-music-api.ts");
+const { searchQQTracks, searchQQPlaylists } = await import("../src/lib/qq-music-api.ts");
 const { GET } = await import("../src/app/api/admin/qq-music/route.ts");
 const { db } = await import("../src/lib/db.ts");
 const originalFetch = globalThis.fetch;
@@ -134,5 +135,37 @@ test("a rejected native search falls back without clearing a valid stored login"
 
 test("a plain text 404 reports the HTTP status instead of claiming JSON is invalid", async () => {
   globalThis.fetch = async () => new Response("Not Found", { status: 404 });
-  await assert.rejects(qqMusicRequest("/user/getUserPlaylists"), { message: "QQ 音乐服务错误（404）" });
+  await assert.rejects(qqMusic.songInfo("KnownSongMid"), { message: "QQ 音乐服务错误（404）" });
+});
+
+test("phone QQ confirmation exchanges the code inside the blog and keeps the credential server-side", async () => {
+  const { POST } = await import("../src/app/api/admin/qq-music/route.ts");
+  const hosts = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    hosts.push(url.hostname);
+    switch (url.pathname) {
+      case "/ptqrlogin":
+        return new Response("ptuiCB('0','0','https://ssl.ptlogin2.qq.com/check_sig','0','登录成功');");
+      case "/check_sig":
+        return new Response(null, { headers: { "set-cookie": "p_skey=sample-qr-key; Path=/" } });
+      case "/oauth2.0/authorize":
+        return new Response(null, { status: 302, headers: { location: "https://y.qq.com/portal/wx_redirect.html?code=sample-code" } });
+      case "/cgi-bin/musicu.fcg":
+        return new Response(null, { headers: { "set-cookie": "uin=12345678; Path=/, qqmusic_key=sample-web-key; Path=/" } });
+      default:
+        assert.fail("unexpected upstream path");
+    }
+  };
+  const response = await POST(new Request("https://yezi.test/api/admin/qq-music", {
+    method: "POST",
+    headers: { authorization: `Bearer ${process.env.ADMIN_API_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({ op: "poll", ptqrtoken: "1", qrsig: "example" }),
+  }));
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.state, "success");
+  assert.doesNotMatch(JSON.stringify(result), /sample-web-key|sample-qr-key/);
+  assert.match(getQQMusicSession().cookie, /qqmusic_key=sample-web-key/);
+  assert.deepEqual(hosts, ["ssl.ptlogin2.qq.com", "ssl.ptlogin2.qq.com", "graph.qq.com", "u.y.qq.com"]);
 });

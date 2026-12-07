@@ -1,17 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { getQQMusicSession } from "@/lib/qq-music-session";
-import { nativeQQMusicPlay } from "@/lib/qq-music-native-login";
+import { qqMusic } from "@/lib/qq-music-provider";
 import { searchQQMusicWithSession } from "@/lib/qq-music-credential";
-
-/**
- * QQ Music sidecar adapter.
- *
- * The QQ Music API runs on the same server and owns the QQ login cookie.  This
- * module deliberately never returns that cookie to callers: route handlers
- * only expose the minimal data the admin UI or player needs.
- */
-
-export const QQ_MUSIC_API_URL = (process.env.QQ_MUSIC_API_URL || "http://127.0.0.1:3200").replace(/\/+$/, "");
 
 export type JsonRecord = Record<string, unknown>;
 
@@ -21,55 +11,6 @@ function isRecord(value: unknown): value is JsonRecord {
 
 function getString(value: unknown): string {
   return typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "";
-}
-
-/** Resolve a local API path without allowing a caller-controlled target URL. */
-function apiUrl(pathname: string, query?: Record<string, string | undefined>): URL {
-  const root = new URL(QQ_MUSIC_API_URL);
-  if (root.protocol !== "http:" && root.protocol !== "https:") throw new Error("QQ 音乐服务地址无效");
-  const url = new URL(pathname, root);
-  for (const [key, value] of Object.entries(query ?? {})) {
-    if (value) url.searchParams.set(key, value);
-  }
-  return url;
-}
-
-export async function qqMusicRequest(pathname: string, options: {
-  query?: Record<string, string | undefined>;
-  method?: "GET" | "POST";
-  body?: unknown;
-  /** QR login itself does not need the existing account session. */
-  useSession?: boolean;
-  signal?: AbortSignal;
-} = {}): Promise<unknown> {
-  const session = options.useSession === false ? null : getQQMusicSession();
-  if (pathname === "/getMusicPlay" && session?.nativeAuth && options.query?.songmid) {
-    return { data: await nativeQQMusicPlay(session.nativeAuth, options.query.songmid, options.query.quality, options.signal) };
-  }
-  const response = await fetch(apiUrl(pathname, options.query), {
-    method: options.method ?? "GET",
-    headers: {
-      ...(options.body === undefined ? {} : { "content-type": "application/json" }),
-      ...(session ? { "X-Custom-Cookie": session.cookie } : {}),
-    },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    cache: "no-store",
-    signal: options.signal
-      ? AbortSignal.any([options.signal, AbortSignal.timeout(12_000)])
-      : AbortSignal.timeout(12_000),
-  });
-  const text = await response.text();
-  let data: unknown = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    throw new Error(response.ok ? "QQ 音乐服务返回了无效数据" : `QQ 音乐服务错误（${response.status}）`);
-  }
-  if (!response.ok) {
-    const message = findString(data, ["message", "msg", "error"]) || `QQ 音乐服务错误（${response.status}）`;
-    throw new Error(message);
-  }
-  return data;
 }
 
 /** Standard API responses commonly wrap their useful content under `data`. */
@@ -233,11 +174,11 @@ export async function searchQQTracks(keyword: string, limit = 30): Promise<QQSea
     // A successful empty list is a real no-results response, not an outage.
     return normalizeQQSearchTracks({ song }).slice(0, size);
   } catch {
-    // Keep compatibility with deployments whose existing sidecar search works.
+    // Try the alternate QQ search interface.
   }
 
   try {
-    const raw = await qqMusicRequest("/getSearchByKey", { query: { key: query, limit: String(size) }, useSession: false });
+    const raw = await qqMusic.search(query, size);
     const envelope = isRecord(raw) && isRecord(raw.response) ? raw.response : raw;
     const data = unwrapData(envelope);
     const song = findRecord(data, ["song", "songs"]);
@@ -343,7 +284,7 @@ export function normalizeQQPlaylists(raw: unknown, kind: QQPlaylistKind, limit =
 }
 
 /**
- * The sidecar's getSearchByKey controller intentionally fixes `t=0` (songs).
+ * The SDK search function intentionally fixes `t=0` (songs).
  * Playlist search therefore uses QQ's SearchCgiService directly on the server;
  * the owner's cookie is forwarded only upstream and never reaches the browser.
  */
@@ -424,7 +365,7 @@ export async function searchQQPlaylists(keyword: string, limit = 30): Promise<QQ
 
 /**
  * Normalize the search response shared by the admin picker and public QQ
- * fallback route. The sidecar has used both `data.song.list` and a flatter
+ * fallback route. QQ Music has used both `data.song.list` and a flatter
  * `data.list` envelope across releases.
  */
 export function normalizeQQSearchTracks(raw: unknown): QQSearchTrack[] {
@@ -438,7 +379,7 @@ export function normalizeQQSearchTracks(raw: unknown): QQSearchTrack[] {
     if (!/^[A-Za-z0-9_-]{4,80}$/.test(mid)) return [];
     const album = isRecord(song.album) ? song.album : null;
     // QQ's public search response currently puts `albummid` on the song
-    // itself, while the sidecar has used nested `album.mid` in older versions.
+    // itself, while older responses used nested `album.mid` in older versions.
     // Support both envelopes before constructing the stable QQ CDN cover URL.
     const albumMid = (album ? getRecordString(album, ["mid", "albummid", "albumMid", "album_mid"]) : "")
       || getRecordString(song, ["albummid", "albumMid", "album_mid"]);

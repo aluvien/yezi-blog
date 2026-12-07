@@ -1,10 +1,10 @@
+import { qqMusic } from "@/lib/qq-music-provider";
 import { currentDataEpoch, dataWriteRejection } from "@/lib/cloud-restore-guard";
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/auth";
 import {
   findString,
   normalizeQQPlaylists,
-  qqMusicRequest,
   readUin,
   searchQQPlaylists,
   searchQQTracks,
@@ -47,7 +47,7 @@ function qrImage(value: unknown): string {
   const raw = findString(value, ["img", "image", "qrCode", "qrcode", "qr", "base64", "dataUrl"]);
   if (!raw) return "";
   if (raw.startsWith("data:image/") || raw.startsWith("http://") || raw.startsWith("https://")) return raw;
-  // The sidecar currently returns a bare Base64 PNG. Make it browser-displayable.
+  // Accept both a data URI and a bare Base64 PNG.
   return /^[a-zA-Z0-9+/=\s]+$/.test(raw) ? `data:image/png;base64,${raw.replace(/\s/g, "")}` : "";
 }
 
@@ -83,7 +83,7 @@ export async function GET(request: Request) {
   try {
     if (op === "status") return noCache(await status());
     if (op === "qr") {
-      const raw = await qqMusicRequest("/getQQLoginQr", { useSession: false });
+      const raw = await qqMusic.loginQr();
       const image = qrImage(raw);
       const qrsig = findString(raw, ["qrsig"]);
       const ptqrtoken = findString(raw, ["ptqrtoken"]);
@@ -118,12 +118,8 @@ export async function GET(request: Request) {
       const session = getQQMusicSession();
       if (!session) return noCache({ error: "请先扫码登录 QQ 音乐" }, 409);
       const [createdResult, collectedResult] = await Promise.allSettled([
-        session.nativeAuth ? readQQMusicAccountPlaylists(session, "created") : qqMusicRequest("/user/getUserPlaylists", {
-          query: { uin: session.uin, offset: "0", limit: "100" },
-        }),
-        session.nativeAuth ? readQQMusicAccountPlaylists(session, "collected") : qqMusicRequest("/user/getUserCollectedSongLists", {
-          query: { uin: session.uin, page: "1", limit: "100" },
-        }),
+        session.nativeAuth ? readQQMusicAccountPlaylists(session, "created") : qqMusic.createdPlaylists(session),
+        session.nativeAuth ? readQQMusicAccountPlaylists(session, "collected") : qqMusic.collectedPlaylists(session),
       ]);
       if (createdResult.status === "rejected" && collectedResult.status === "rejected") {
         throw createdResult.reason;
@@ -203,13 +199,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const raw = await qqMusicRequest("/checkQQLoginQr", { method: "POST", body: { qrsig, ptqrtoken }, useSession: false });
+    const raw = await qqMusic.pollQr(qrsig, ptqrtoken);
     const cookie = findString(raw, ["cookie"]);
     const uin = readUin(raw);
     if (cookie && uin) {
       // The upstream API does not persist QR sessions reliably. Keep the
       // account cookie in the blog's protected data directory and pass it only
-      // over the localhost request header on subsequent API calls.
+      // to the QQ provider on subsequent authenticated calls.
       saveQQMusicSession({ cookie, uin }, epoch);
       return noCache({ state: "success", uin, loginExpiresAt: null });
     }
