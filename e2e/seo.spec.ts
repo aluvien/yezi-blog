@@ -17,6 +17,7 @@ test("search metadata is server-rendered, escaped and independent of visible con
     const post = await createPost(page.request, `seo-${Date.now()}`, { title: "搜索设置验证 </script><script>window.seoInjected=1</script>" });
     ids.push(post.id);
     await page.goto(`/admin/posts/${post.id}/edit`);
+    await page.getByText("搜索展示", { exact: true }).click();
     await page.getByLabel("文章搜索摘要").fill("只用于搜索的独立摘要");
     await page.getByRole("button", { name: /保存/ }).filter({ hasNotText: "草稿" }).first().click();
     await expect(page).toHaveURL(/\/admin\/posts$/);

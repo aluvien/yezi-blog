@@ -416,17 +416,28 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
 
   return (
     <fieldset disabled={pending} className="admin-form admin-editor-layout min-w-0">
+      <div className="admin-card admin-editor-actions">
+        {error && <p role="alert" className="admin-editor-error text-sm text-red-600">{error}</p>}
+        <div className="admin-editor-buttons">
+          <span className="admin-editor-status">{status === "published" ? "发布状态 · 公开" : "发布状态 · 草稿"}</span>
+          <button type="button" className="admin-button admin-button-secondary" onClick={() => setPreview(value => !value)}>{preview ? "返回编辑" : "预览正文"}</button>
+          <button type="button" onClick={submit} className="admin-button admin-button-primary disabled:opacity-50">
+            {pending ? "保存中…" : post ? "保存修改" : status === "published" ? "发布文章" : "保存草稿"}
+          </button>
+        </div>
+      </div>
       <div className="admin-card admin-form-panel admin-editor-main">
         <EditorDraftNotice draft={draft} />
         <div>
-          <label className="mb-1 block text-sm font-medium text-neutral-700">标题</label>
+          <label htmlFor="post-title" className="mb-1 block text-sm font-medium text-neutral-700">标题</label>
           <input
+            id="post-title"
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
               setSlugNotice("");
             }}
-            className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-base"
+            className="admin-editor-title w-full rounded-lg border border-neutral-300 px-3 py-2"
             placeholder="文章标题"
           />
         </div>
@@ -456,16 +467,7 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
           {slugNotice && <p role="status" className="mt-1 text-xs text-neutral-500">{slugNotice}</p>}
         </div>
         <div>
-        <div className="mb-1 flex items-center justify-between">
-          <label className="text-sm font-medium text-neutral-700">正文（Markdown）</label>
-          <button
-            type="button"
-            onClick={() => setPreview((v) => !v)}
-            className="rounded-lg border border-neutral-300 px-3 py-1 text-sm text-neutral-600"
-          >
-            {preview ? "返回编辑" : "预览"}
-          </button>
-        </div>
+        <label className="mb-2 block text-sm font-medium text-neutral-700" htmlFor={preview ? undefined : "post-content"}>正文（Markdown）</label>
         {preview ? (
           <div
             className="prose-neutral min-h-64 w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-base leading-7 [&_h1]:mt-4 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mt-4 [&_h2]:text-lg [&_h2]:font-bold [&_img]:max-w-full [&_p]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-neutral-800 [&_pre]:p-3 [&_pre]:text-neutral-100 [&_blockquote]:border-l-4 [&_blockquote]:border-neutral-300 [&_blockquote]:pl-3 [&_blockquote]:text-neutral-500 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
@@ -475,6 +477,7 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
           <>
             <MarkdownToolbar tools={ARTICLE_MARKDOWN_TOOLS} onBeforeTool={rememberSelection} onTool={runMarkdownTool} />
             <textarea
+              id="post-content"
               ref={textareaRef}
               value={content}
               onChange={(e) => {
@@ -498,16 +501,6 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
           <p className="text-[11px] font-medium tracking-[0.14em] text-accent">文章设置</p>
           <p className="mt-1 text-xs text-neutral-400">附件、状态和索引信息</p>
         </div>
-        <section className="admin-card admin-editor-section space-y-3">
-          <h2 className="text-sm font-semibold text-neutral-800">搜索展示</h2>
-          <div>
-            <label htmlFor="post-search-description" className="mb-1 block text-sm font-medium text-neutral-700">文章搜索摘要</label>
-            <textarea id="post-search-description" value={seoDescription} onChange={event => setSeoDescription(event.target.value)} maxLength={300} rows={3} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="留空时自动从正文提取" />
-            <p className="mt-1 text-xs text-neutral-500">仅用于搜索和分享摘要，不改变正文及列表摘要。搜索引擎可能自行选择展示内容。</p>
-          </div>
-          <label className="flex items-center gap-2 text-sm text-neutral-700"><input type="checkbox" checked={!seoNoindex} onChange={event => setSeoNoindex(!event.target.checked)} />允许搜索引擎收录</label>
-          <p className="text-xs text-neutral-500">关闭后文章仍可公开访问，并会从站点地图中移除；搜索引擎需重新抓取后才会更新结果。</p>
-        </section>
         <section className="admin-card admin-editor-section">
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -626,15 +619,18 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
           <p className="mt-1 text-xs text-neutral-400">用逗号分隔，最多保存 12 个标签。</p>
         </section>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <button
-          type="button"
-          disabled={pending}
-          onClick={submit}
-          className="admin-button admin-button-primary admin-form-submit disabled:opacity-50"
-        >
-          {pending ? "保存中…" : post ? "保存修改" : status === "published" ? "发布文章" : "保存草稿"}
-        </button>
+        <details className="admin-card admin-editor-section admin-editor-search-settings">
+          <summary>搜索展示</summary>
+          <div className="mt-3 space-y-3">
+            <div>
+              <label htmlFor="post-search-description" className="mb-1 block text-sm font-medium text-neutral-700">文章搜索摘要</label>
+              <textarea id="post-search-description" value={seoDescription} onChange={event => setSeoDescription(event.target.value)} maxLength={300} rows={3} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="留空时自动从正文提取" />
+              <p className="mt-1 text-xs text-neutral-500">仅用于搜索和分享摘要，不改变正文及列表摘要。搜索引擎可能自行选择展示内容。</p>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-neutral-700"><input type="checkbox" checked={!seoNoindex} onChange={event => setSeoNoindex(!event.target.checked)} />允许搜索引擎收录</label>
+            <p className="text-xs text-neutral-500">关闭后文章仍可公开访问，并会从站点地图中移除；搜索引擎需重新抓取后才会更新结果。</p>
+          </div>
+        </details>
       </aside>
       {markdownDialog && (
         <div

@@ -95,11 +95,19 @@ export function lastBackupTimestamp(): number | null {
   const backupDir = path.resolve(
     process.env.BLOG_BACKUP_DIR?.trim() || path.join(getProjectRoot(), "data", "backups"),
   );
-  if (!fs.existsSync(backupDir)) return null;
-  const timestamps = fs
-    .readdirSync(backupDir)
-    .filter((name) => name.startsWith("blog-") && name.endsWith(".db"))
-    .map((name) => fs.statSync(path.join(backupDir, name)).mtimeMs)
-    .sort((a, b) => b - a);
-  return timestamps[0] ?? null;
+  let names: string[];
+  try {
+    names = fs.readdirSync(backupDir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  let latest: number | null = null;
+  for (const name of names) {
+    if (!name.startsWith("blog-") || !name.endsWith(".db")) continue;
+    // Backup retention can remove an older file after readdir returns.
+    const stat = fs.statSync(path.join(backupDir, name), { throwIfNoEntry: false });
+    if (stat?.isFile() && (latest === null || stat.mtimeMs > latest)) latest = stat.mtimeMs;
+  }
+  return latest;
 }

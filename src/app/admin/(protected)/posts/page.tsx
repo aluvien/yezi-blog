@@ -1,86 +1,104 @@
 import Link from "next/link";
-import { getContentMetricsBulk, listAllPosts } from "@/lib/db";
-import { parsePostTags } from "@/lib/post-tags";
-import { deletePostAction } from "@/lib/actions/posts";
-import { formatDate } from "@/lib/format";
-import DeleteButton from "@/components/admin/DeleteButton";
+import { ChevronLeft, ChevronRight, Ellipsis, Plus, Search } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
+import DeleteButton from "@/components/admin/DeleteButton";
+import { deletePostAction } from "@/lib/actions/posts";
+import { countAllPosts, getContentMetricsBulk, listAllPosts, type AdminPostStatus } from "@/lib/db";
+import { formatDate } from "@/lib/format";
+import { parsePostTags } from "@/lib/post-tags";
 
 export const dynamic = "force-dynamic";
 
-export default function AdminPostsPage() {
-  const posts = listAllPosts();
-  const metrics = getContentMetricsBulk("post", posts.map((post) => post.id));
+const PAGE_SIZE = 30;
+const filters = [
+  { status: "all", label: "全部" },
+  { status: "draft", label: "草稿" },
+  { status: "published", label: "已发布" },
+] as const;
+
+function postsHref(status: AdminPostStatus, search: string, page = 1) {
+  const query = new URLSearchParams();
+  if (status !== "all") query.set("status", status);
+  if (search) query.set("search", search);
+  if (page > 1) query.set("page", String(page));
+  return query.size ? `/admin/posts?${query}` : "/admin/posts";
+}
+
+export default async function AdminPostsPage({ searchParams }: {
+  searchParams: Promise<{ status?: string | string[]; search?: string | string[]; page?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const status = params.status === "draft" || params.status === "published" ? params.status : "all";
+  const search = typeof params.search === "string" ? params.search.trim().slice(0, 120) : "";
+  const total = countAllPosts({ status, search });
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const requestedPage = typeof params.page === "string" ? Number(params.page) : 1;
+  const page = Number.isSafeInteger(requestedPage) ? Math.min(pageCount, Math.max(1, requestedPage)) : 1;
+  const posts = listAllPosts({ status, search, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const metrics = getContentMetricsBulk("post", posts.map(post => post.id));
 
   return (
-    <div className="admin-page flex flex-col gap-4">
-      <AdminPageHeader
-        eyebrow="POSTS"
-        title={`文章（${posts.length}）`}
-        description="管理已发布文章与草稿内容，查看文章数据并维护分类和标签。"
-        actions={(
-          <Link
-            href="/admin/posts/new"
-            className="admin-button admin-button-primary rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white active:bg-neutral-700"
-          >
-            + 写文章
-          </Link>
-        )}
-      />
-      {posts.length === 0 && <p className="admin-card admin-empty-state">还没有文章</p>}
-      <ul className="flex flex-col gap-2">
-        {posts.map((post) => {
-          const tags = parsePostTags(post.tags);
-          const postMetrics = metrics.get(post.id) ?? { views: 0, likes: 0 };
-          return (
-            <li key={post.id} className="admin-card admin-content-card rounded-2xl bg-white p-4 shadow-sm sm:p-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={`/admin/posts/${post.id}/edit`}
-                      className="min-w-0 truncate text-base font-medium transition-colors hover:text-accent"
-                      aria-label={`编辑文章：${post.title}`}
-                    >
-                      {post.title}
-                    </Link>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${post.status === "published" ? "bg-green-100 text-green-700" : "bg-neutral-100 text-neutral-600"}`}>
-                      {post.status === "published" ? "已发布" : "草稿"}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-neutral-400">/{post.slug}</p>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-400">
-                    <span>{formatDate(post.created_at)}</span>
-                    <span>·</span>
-                    <span>浏览 {postMetrics.views}</span>
-                    <span>·</span>
-                    <span>点赞 {postMetrics.likes}</span>
-                    {post.updated_at !== post.created_at && <><span>·</span><span>更新于 {formatDate(post.updated_at)}</span></>}
-                  </div>
-                  {(post.category.trim() || tags.length > 0) && (
-                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                      {post.category.trim() && <span className="font-medium text-accent">{post.category}</span>}
-                      {post.category.trim() && tags.length > 0 && <span className="text-neutral-300" aria-hidden="true">·</span>}
-                      {tags.map((tag) => (
-                        <span key={tag} className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] text-accent">#{tag}</span>
-                      ))}
+    <div className="admin-page admin-posts flex flex-col">
+      <AdminPageHeader title="文章" actions={
+        <Link href="/admin/posts/new" className="admin-button admin-button-primary"><Plus aria-hidden="true" size={16} />写文章</Link>
+      } />
+      <section className="admin-card" aria-label="文章列表">
+        <div className="admin-post-toolbar">
+          <nav className="admin-post-filters" aria-label="筛选文章">
+            {filters.map(filter => (
+              <Link key={filter.status} href={postsHref(filter.status, search)} aria-current={status === filter.status ? "true" : undefined} prefetch={false}>{filter.label}</Link>
+            ))}
+          </nav>
+          <form action="/admin/posts" method="get" className="admin-post-search" role="search" key={status}>
+            {status !== "all" && <input type="hidden" name="status" value={status} />}
+            <input type="search" aria-label="搜索文章" name="search" placeholder="搜索文章" maxLength={120} defaultValue={search} key={search} />
+            <button type="submit" className="admin-button admin-button-secondary" aria-label="提交搜索"><Search size={17} aria-hidden="true" /></button>
+          </form>
+        </div>
+        {posts.length ? (
+          <ul className="admin-post-list">
+            {posts.map(post => {
+              const tags = parsePostTags(post.tags);
+              const { views, likes } = metrics.get(post.id) ?? { views: 0, likes: 0 };
+              const editHref = `/admin/posts/${post.id}/edit`;
+              return (
+                <li key={post.id} className="admin-post-row">
+                  <div className="admin-post-title">
+                    <Link href={editHref} aria-label={`编辑文章：${post.title}`}>{post.title}</Link>
+                    <div className="admin-post-meta">
+                      <span>/{post.slug}</span>
+                      {post.category.trim() && <span>{post.category}</span>}
+                      {tags.map(tag => <span key={tag}>#{tag}</span>)}
                     </div>
-                  )}
-                </div>
-                <div className="flex shrink-0 flex-wrap gap-x-4 gap-y-2 sm:pt-0.5">
-                  {post.status === "published" && (
-                    <Link href={`/posts/${post.slug}`} target="_blank" className="admin-action-link admin-action-link-primary text-sm text-blue-700 hover:text-blue-900">查看</Link>
-                  )}
-                  <Link href={`/admin/posts/${post.id}/edit`} className="admin-action-link admin-action-link-primary text-sm text-neutral-700 hover:text-neutral-950">
-                    编辑
-                  </Link>
-                  <DeleteButton action={deletePostAction.bind(null, post.id)} />
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                  </div>
+                  <span className={`admin-status-tag${post.status === "published" ? " is-good" : ""}`}>{post.status === "published" ? "已发布" : "草稿"}</span>
+                  <div className="admin-post-meta admin-post-timing">
+                    <time dateTime={post.updated_at}>{formatDate(post.updated_at)}</time>
+                    <span>浏览 {views} · 点赞 {likes}</span>
+                  </div>
+                  <details name="admin-post-actions" className="admin-file-menu admin-post-menu">
+                    <summary aria-label={`更多操作：${post.title}`}><Ellipsis size={18} aria-hidden="true" /></summary>
+                    <div className="admin-file-popover">
+                      {post.status === "published" && <Link href={`/posts/${encodeURIComponent(post.slug)}`} target="_blank" rel="noopener noreferrer">查看文章</Link>}
+                      <DeleteButton action={deletePostAction.bind(null, post.id)} />
+                    </div>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="admin-dashboard-empty">{status === "all" && !search ? "还没有文章" : "没有符合条件的文章"}</p>}
+        <div className="admin-post-pagination">
+          <span>共 {total} 篇</span>
+          {pageCount > 1 && (
+            <nav aria-label="文章分页">
+              {page > 1 && <Link href={postsHref(status, search, page - 1)} aria-label="上一页" prefetch={false}><ChevronLeft size={16} aria-hidden="true" /></Link>}
+              <span>{page} / {pageCount}</span>
+              {page < pageCount && <Link href={postsHref(status, search, page + 1)} aria-label="下一页" prefetch={false}><ChevronRight size={16} aria-hidden="true" /></Link>}
+            </nav>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

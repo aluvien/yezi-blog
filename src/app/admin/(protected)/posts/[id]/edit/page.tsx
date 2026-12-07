@@ -14,7 +14,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ id: s
   const imageAttachments = listImageAttachments();
   return (
     <div className="admin-page flex flex-col gap-4">
-      <AdminPageHeader backHref="/admin/posts" backLabel="返回文章列表" eyebrow="EDIT POST" title="编辑文章" description="修改文章正文、封面、分类、标签和发布状态。" />
+      <AdminPageHeader backHref="/admin/posts" backLabel="返回文章列表" title="编辑文章" />
       <PostForm post={post} initialAttachments={getPostAttachments(post.id)} initialReferences={listArticleReferenceSnapshotsForPost(post.id)} availableImageAttachments={imageAttachments} categories={categories} usedTags={usedTags} />
     </div>
   );
