@@ -73,6 +73,16 @@ test.describe.serial("core editorial smoke flows", () => {
     await expect(page).toHaveURL(/\/admin\/posts$/);
     await expect(page.getByLabel(`编辑文章：${title}`)).toBeVisible();
 
+    await page.goto("/admin");
+    const stats = page.getByRole("group", { name: "内容统计" });
+    const articleStats = stats.getByRole("link", { name: /文章/ });
+    await articleStats.hover();
+    await expect(articleStats).toHaveCSS("border-bottom-width", "0px");
+    const recent = page.getByRole("region", { name: "最近编辑" }).getByRole("link", { name: new RegExp(title) });
+    await recent.hover();
+    await expect(recent).toHaveCSS("border-bottom-width", "0px");
+    await page.getByRole("link", { name: "全部文章" }).click();
+
     const filters = page.getByRole("navigation", { name: "筛选文章" });
     await filters.getByRole("link", { name: "已发布", exact: true }).click();
     await expect(page.getByLabel(`编辑文章：${title}`)).toHaveCount(0);

@@ -636,6 +636,11 @@ html[data-theme="dark"] .admin-workspace .admin-nav-count {
   border-bottom:1px solid var(--admin-line);
 }
 
+/* Dashboard and list controls already have their own hover and focus states. */
+.admin-workspace :is(.admin-dashboard, .admin-posts) a:where(:not([class])) {
+  border-bottom:0;
+}
+
 .admin-dashboard .admin-page-header,
 .admin-posts .admin-page-header {
   align-items:center;
