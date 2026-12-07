@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ArrowRight, ChevronRight, FileText, GitBranch, MessageCircle, Music2, Paperclip, Quote, Plus, ShieldCheck } from "lucide-react";
+import { Activity, ArrowRight, ChevronRight, FileText, GitBranch, MessageCircle, Music2, Paperclip, Plus, ShieldCheck, Wind } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import { lastBackupTimestamp } from "@/lib/backup";
 import { countAttachments, countMoments, countPendingComments, countPosts, listRecentlyEditedPosts } from "@/lib/db";
@@ -32,7 +32,7 @@ export default function AdminDashboard() {
   }
   const stats = [
     { label: "文章", count: countPosts(), href: "/admin/posts", icon: FileText },
-    { label: "絮语", count: countMoments(), href: "/admin/moments", icon: Quote },
+    { label: "絮语", count: countMoments(), href: "/admin/moments", icon: Wind },
     { label: "附件", count: countAttachments(), href: "/admin/attachments", icon: Paperclip },
   ];
 
@@ -40,7 +40,7 @@ export default function AdminDashboard() {
     <div className="admin-page admin-dashboard flex flex-col">
       <AdminPageHeader title="后台概览" actions={
         <>
-          <Link href="/admin/moments/new" className="admin-button admin-button-secondary"><Quote aria-hidden="true" size={16} />写絮语</Link>
+          <Link href="/admin/moments/new" className="admin-button admin-button-secondary"><Wind aria-hidden="true" size={16} />写絮语</Link>
           <Link href="/admin/posts/new" className="admin-button admin-button-primary"><Plus aria-hidden="true" size={16} />写文章</Link>
         </>
       } />
