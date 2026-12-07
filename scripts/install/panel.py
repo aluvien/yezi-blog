@@ -79,8 +79,8 @@ def execute(action, spec):
             raise RuntimeError('面板未保存项目记录')
         return {'ok': True}
     if action == 'status':
-        model = Projects()
-        state = model.get_project_stat(public.dict_obj({'project_name': 'yezi-blog'}))
+        project = public.M('sites').where('name=?', ('yezi-blog',)).find()
+        state = Projects().get_project_stat(project) if project else None
         return {'yezi-blog': bool(state and state.get('run'))}
     raise ValueError('Unknown panel action')
 
