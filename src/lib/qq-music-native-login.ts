@@ -146,7 +146,7 @@ function createNativeService(http?: unknown): NativeQrService {
   // Do not load the package root (it starts a Koa listener) nor its Node
   // composition module (it reads QQ_AUTH_STATE_PATH from a mutable process
   // environment). Compose the documented QR primitives with our validated path
-  // instead, leaving the existing localhost:3200 music sidecar untouched.
+  // for the device file managed by the blog.
   const authDirectory = path.join(packageRoot, "dist", "src", "services", "auth");
   const core = Reflect.apply(runtimeRequire, undefined, [path.join(authDirectory, "qrLogin.js")]) as NativeQrCoreModule;
   const httpClient = Reflect.apply(runtimeRequire, undefined, [path.join(authDirectory, "httpClient.js")]) as NativeHttpClientModule;

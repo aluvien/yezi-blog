@@ -1,3 +1,4 @@
+import { qqMusic } from "@/lib/qq-music-provider";
 import { getSiteUrl } from "@/lib/site-config";
 import { currentDataEpoch, dataWriteRejection } from "@/lib/cloud-restore-guard";
 import fs from "node:fs";
@@ -16,7 +17,7 @@ import {
   updateCommentReply,
   type CommentWithTarget,
 } from "@/lib/db";
-import { findString, qqMusicRequest, readUin } from "@/lib/qq-music-api";
+import { findString, readUin } from "@/lib/qq-music-api";
 import { inspectQQMusicHealth, qqMusicHealthStatusLabel } from "@/lib/qq-music-health";
 import { cancelNativeQQMusicQr, createNativeQQMusicQr, pollNativeQQMusicQr } from "@/lib/qq-music-native-login";
 import { saveQQMusicSession } from "@/lib/qq-music-session";
@@ -270,7 +271,7 @@ async function beginQQLogin(state: TelegramBotState, chatId: string, userId: str
       return;
     }
 
-    const raw = await qqMusicRequest("/getQQLoginQr", { useSession: false });
+    const raw = await qqMusic.loginQr();
     const image = qrImage(raw);
     const qrsig = findString(raw, ["qrsig"]);
     const ptqrtoken = findString(raw, ["ptqrtoken"]);
@@ -319,11 +320,8 @@ async function pollPendingQQLogin(state: TelegramBotState, epoch: string): Promi
       return;
     }
 
-    const raw = await qqMusicRequest("/checkQQLoginQr", {
-      method: "POST",
-      body: { qrsig: pending.qrsig, ptqrtoken: pending.ptqrtoken },
-      useSession: false,
-    });
+    if (!pending.qrsig || !pending.ptqrtoken) return;
+    const raw = await qqMusic.pollQr(pending.qrsig, pending.ptqrtoken);
     const cookie = findString(raw, ["cookie"]);
     const uin = readUin(raw);
     if (!cookie || !uin) return;

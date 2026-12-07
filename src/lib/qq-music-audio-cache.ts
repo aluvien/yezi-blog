@@ -28,7 +28,8 @@ import { getProjectRoot } from "@/lib/uploads";
 
 const MID_PATTERN = /^[A-Za-z0-9_-]{4,80}$/;
 const AUDIO_DIRECTORY_NAME = "qq-music-audio";
-const DOWNLOAD_TIMEOUT_MS = 60_000;
+// A full track can take several minutes over a slower CDN connection.
+const DOWNLOAD_TIMEOUT_MS = 4 * 60_000;
 const MAX_WARM_CONCURRENCY = 2;
 const MAX_WARM_QUEUE = 64;
 const DEFAULT_MAX_FILE_MB = 40;

@@ -26,11 +26,10 @@ import urllib.request
 REPOSITORY = 'https://github.com/aluvien/yezi-blog.git'
 NODE_VERSION = 'v22.23.3'
 PM2_VERSION = '7.0.4'
-MUSIC_VERSION = '3.1.0'
 PANEL = Path('/www/server/panel')
 RECEIPT = '.yezi-install.json'
 ECOSYSTEM = 'ecosystem.install.config.cjs'
-NAMES = ('yezi-blog', 'api_music_yezi_me')
+APP_NAME = 'yezi-blog'
 
 
 class InstallError(Exception):
@@ -87,29 +86,20 @@ def parent_existing(path):
     return path
 
 
-def validate_locations(root, music):
-    if root == music or root in music.parents or music in root.parents:
-        raise InstallError('博客和音乐目录不能重叠')
-
-
-def read_receipt(root, music, domain, port, music_port, https):
+def read_receipt(root, domain, port, https):
     file = root / RECEIPT
     if file.is_symlink():
         raise InstallError('安装记录不能是软链接')
     if file.exists():
         state = json.loads(file.read_text())
-        expected = {'format': 1, 'root': str(root), 'music': str(music), 'domain': domain,
-                    'port': port, 'music_port': music_port, 'https': https}
-        if any(state.get(key) != value for key, value in expected.items()):
+        expected = {'root': str(root), 'domain': domain, 'port': port, 'https': https}
+        if state.get('format') not in (1, 2) or any(state.get(key) != value for key, value in expected.items()):
             raise InstallError('已有安装记录与本次参数不同，请使用原安装参数重试')
-        owner = music / RECEIPT
-        if music.exists() and any(music.iterdir()):
-            if owner.is_symlink() or not owner.is_file() or json.loads(owner.read_text()).get('root') != str(root):
-                raise InstallError('音乐目录已有其他文件，不能接管')
+        if state['format'] == 1 and not state.get('complete'):
+            raise InstallError('请用原博客目录中的 scripts/install/install.py 完成旧版安装，再从后台更新')
         return state
-    for target in (root, music):
-        if target.exists() and (not target.is_dir() or any(target.iterdir())):
-            raise InstallError('目录已有文件，已停止以保护数据：' + str(target))
+    if root.exists() and (not root.is_dir() or any(root.iterdir())):
+        raise InstallError('目录已有文件，已停止以保护数据：' + str(root))
     return None
 
 
@@ -121,7 +111,7 @@ def command_environment(node_dir):
             'NEXT_TELEMETRY_DISABLED': '1'}
 
 
-def environment_file(root, domain, port, music_port, node_dir, https):
+def environment_file(root, domain, port, node_dir, https):
     values = {
         'ADMIN_PASSWORD': secrets.token_urlsafe(24),
         'NEXT_PUBLIC_SITE_URL': ('https' if https else 'http') + '://' + domain,
@@ -131,23 +121,19 @@ def environment_file(root, domain, port, music_port, node_dir, https):
         'DEPLOY_DIRECT_HTTP': str(not https).lower(), 'DEPLOY_PROJECT_DIR': str(root),
         'DEPLOY_PM2_NAME': 'yezi-blog', 'DEPLOY_PM2_BIN': str(node_dir / 'bin/pm2'),
         'PM2_HOME': '/root/.pm2', 'DEPLOY_HEALTH_URL': f'http://127.0.0.1:{port}/api/health/deploy',
-        'QQ_MUSIC_API_URL': f'http://127.0.0.1:{music_port}',
         'QQ_MUSIC_SIGNING_KEY': secrets.token_hex(32),
         'DATA_BACKUP_KEY': base64.b64encode(secrets.token_bytes(32)).decode(),
     }
     return ''.join(f'{key}={value}\n' for key, value in values.items())
 
 
-def ecosystem(name, root, node_dir, port, blog=False):
+def ecosystem(name, root, node_dir, port):
     # Unquoted field names are required by both panels' ecosystem parser.
     env = {'NODE_ENV': 'production', 'PM2_HOME': '/root/.pm2',
            'PATH': str(node_dir / 'bin') + ':/usr/local/bin:/usr/bin:/bin'}
-    if blog:
-        env.update({'BLOG_ROOT': str(root), 'BLOG_ENV_FILE': str(root / '.env.local'),
-                    'HOSTNAME': '127.0.0.1', 'PORT': str(port)})
-    else:
-        env['QQ_MUSIC_API_PORT'] = str(port)
-    fields = {'name': name, 'cwd': str(root), 'script': str(root / ('scripts/start-standalone.mjs' if blog else 'start.mjs')),
+    env.update({'BLOG_ROOT': str(root), 'BLOG_ENV_FILE': str(root / '.env.local'),
+                'HOSTNAME': '127.0.0.1', 'PORT': str(port)})
+    fields = {'name': name, 'cwd': str(root), 'script': str(root / 'scripts/start-standalone.mjs'),
               'interpreter': str(node_dir / 'bin/node'), 'exec_mode': 'fork', 'instances': 1,
               'watch': False, 'autorestart': True, 'restart_delay': 3000, 'kill_timeout': 15000,
               'env': env}
@@ -268,18 +254,17 @@ def pm2_apps(node_dir, env):
         raise InstallError('PM2 客户端与守护进程可能版本不同，请先在面板统一版本')
 
 
-def check_services(apps, root, music, resume):
+def check_services(apps, root, resume):
     for app in apps:
-        if app.get('name') not in NAMES:
+        if app.get('name') != APP_NAME:
             continue
-        expected = root if app['name'] == NAMES[0] else music
-        if not resume or app.get('pm2_env', {}).get('pm_cwd') != str(expected):
+        if not resume or app.get('pm2_env', {}).get('pm_cwd') != str(root):
             raise InstallError('同名 PM2 项目已存在，安装器不会停止或覆盖：' + app['name'])
 
 
 def check_ports(ports, apps):
     # Ownership is checked by cwd and PID, not by a claimed environment variable.
-    allowed = {str(app['pid']) for app in apps if app.get('name') in NAMES and app.get('pid')}
+    allowed = {str(app['pid']) for app in apps if app.get('name') == APP_NAME and app.get('pid')}
     if not shutil.which('ss'):
         for port in ports:
             with socket.socket() as listener:
@@ -352,9 +337,9 @@ def parser():
     result = argparse.ArgumentParser(description='全新安装叶子博客 + QQ 音乐，自动识别宝塔/aaPanel')
     result.add_argument('--domain', help='例如 yezi.me；提前将 DNS 解析到本机')
     result.add_argument('--dir', help='博客目录，默认 /www/wwwroot/<域名>')
-    result.add_argument('--music-dir', help='音乐目录，默认 /www/wwwroot/api.music.<域名>')
+    result.add_argument('--music-dir', help=argparse.SUPPRESS)
     result.add_argument('--port', type=int, default=3030)
-    result.add_argument('--music-port', type=int, default=3200)
+    result.add_argument('--music-port', type=int, help=argparse.SUPPRESS)
     result.add_argument('--https', action='store_true', help='自动使用 Let’s Encrypt 签发证书；要求公网 DNS 和 80/443 可达')
     result.add_argument('--accept-acme-terms', action='store_true', help='同意 https://letsencrypt.org/repository/ 服务条款')
     result.add_argument('--yes', action='store_true', help='接受安装计划，自动生成后台密码')
@@ -367,28 +352,25 @@ def install(args):
     preflight_os()
     domain = domain_name(args.domain or prompt('网站域名（例如 yezi.me）'))
     root = safe_directory(args.dir or '/www/wwwroot/' + domain)
-    music = safe_directory(args.music_dir or '/www/wwwroot/api.music.' + domain)
-    validate_locations(root, music)
-    if not all(1024 <= p <= 65535 for p in (args.port, args.music_port)) or args.port == args.music_port:
-        raise InstallError('两个服务端口必须不同，且在 1024–65535 之间')
-    state = read_receipt(root, music, domain, args.port, args.music_port, args.https)
+    if not 1024 <= args.port <= 65535:
+        raise InstallError('博客端口必须在 1024–65535 之间')
+    state = read_receipt(root, domain, args.port, args.https)
     panel = PANEL.is_dir()
     if state and state.get('panel', panel) != panel:
         raise InstallError('面板环境与上次安装不一致，请先核对服务器环境')
     node_dir = Path(state['node']) if state else select_node(panel)
     env = command_environment(node_dir)
     apps = pm2_apps(node_dir, env)
-    check_services(apps, root, music, state is not None)
-    check_ports((args.port, args.music_port), apps)
+    check_services(apps, root, state is not None)
+    check_ports((args.port,), apps)
     if panel:
         info = panel_call('probe', {'domain': domain})
         for project in info['projects']:
-            expected = str(root if project['name'] == NAMES[0] else music)
-            if not state or project['path'] != expected:
+            if not state or project['path'] != str(root):
                 raise InstallError('面板中已存在同名项目，安装已停止')
         if info['domain_used']:
             owner = info.get('domain_owner') or {}
-            if not state or owner.get('name') != NAMES[0] or owner.get('path') != str(root):
+            if not state or owner.get('name') != APP_NAME or owner.get('path') != str(root):
                 raise InstallError('面板中已绑定此域名，请使用未绑定的域名安装，避免覆盖已有网站')
         if not Path('/www/server/nginx/sbin/nginx').is_file():
             raise InstallError('请先在宝塔/aaPanel 软件商店安装 Nginx，再执行同一命令')
@@ -403,23 +385,21 @@ def install(args):
             raise InstallError('已有 PM2 开机服务使用其他 Node/PM2_HOME，请先统一运行环境')
         if apps and panel and Path('/usr/bin/node').resolve() != node_dir / 'bin/node':
             raise InstallError('已有 PM2 应用与所选面板默认 Node 不一致，请先统一运行环境')
-    for target in (root, music):
-        if shutil.disk_usage(parent_existing(target)).free < 6 * 1024**3 and not (state and state.get('complete')):
-            raise InstallError('可用硬盘不足 6 GiB，请先释放空间')
+    if shutil.disk_usage(parent_existing(root)).free < 6 * 1024**3 and not (state and state.get('complete')):
+        raise InstallError('可用硬盘不足 6 GiB，请先释放空间')
     memory = dict(re.findall(r'^(MemTotal|SwapTotal):\s+(\d+)', Path('/proc/meminfo').read_text(), re.M))
     if sum(map(int, memory.values())) < 2 * 1024**2:
         raise InstallError('内存与 swap 合计需要至少 2 GiB；请在面板增加 swap 后重试')
     if state and state.get('complete'):
         health(args.port, '/api/health/deploy', attempts=3)
-        health(args.music_port, attempts=3)
-        print('已安装且两个服务正常。版本更新请使用后台「同步 GitHub」。')
+        print('已安装且博客服务正常。版本更新请使用后台「同步 GitHub」。')
         return
     if args.https:
         try:
             socket.getaddrinfo(domain, 80)
         except socket.gaierror:
             raise InstallError('域名尚未解析，无法申请 HTTPS 证书；请先设置 DNS 后重试')
-    print(f'安装计划：{"宝塔/aaPanel" if panel else "普通 Linux"}，Node {node_dir.name}，PM2 /root/.pm2\n博客：{root} → 127.0.0.1:{args.port}\n音乐：{music} → 127.0.0.1:{args.music_port}\n域名：{domain}，HTTPS：{args.https}\n自动安装编译工具、依赖和 PM2，配置 Nginx 与开机启动。')
+    print(f'安装计划：{"宝塔/aaPanel" if panel else "普通 Linux"}，Node {node_dir.name}，PM2 /root/.pm2\n博客：{root} → 127.0.0.1:{args.port}\n域名：{domain}，HTTPS：{args.https}\n自动安装编译工具、依赖和 PM2，配置 Nginx 与开机启动。')
     if args.check:
         print('预检查通过；没有修改系统。')
         return
@@ -429,8 +409,8 @@ def install(args):
         if args.yes or prompt('同意 Let’s Encrypt 服务条款 https://letsencrypt.org/repository/ ？输入 yes', 'no') != 'yes':
             raise InstallError('HTTPS 安装需要同意 ACME 服务条款；可用 --accept-acme-terms')
     if not state:
-        state = {'format': 1, 'root': str(root), 'music': str(music), 'domain': domain, 'port': args.port,
-                 'music_port': args.music_port, 'https': args.https, 'node': str(node_dir), 'panel': panel, 'steps': []}
+        state = {'format': 2, 'root': str(root), 'domain': domain, 'port': args.port,
+                 'https': args.https, 'node': str(node_dir), 'panel': panel, 'steps': []}
         # Clone to a sibling first; an interrupted clone never becomes an owned website.
         root.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='.yezi-clone-', dir=root.parent) as temp:
@@ -469,30 +449,21 @@ def install(args):
         step('面板默认 Node', lambda: panel_call('default', {'version': node_dir.name, 'node': str(node_dir / 'bin/node')}))
     def configure():
         if not (root / '.env.local').exists():
-            atomic_write(root / '.env.local', environment_file(root, domain, args.port, args.music_port, node_dir, args.https))
+            atomic_write(root / '.env.local', environment_file(root, domain, args.port, node_dir, args.https))
         (root / 'data').mkdir(mode=0o700, exist_ok=True)
-        music.mkdir(mode=0o755, parents=True, exist_ok=True)
-        atomic_write(music / RECEIPT, json.dumps({'root': str(root)}))
-        atomic_write(music / 'package.json', json.dumps({'name': 'yezi-music-service', 'private': True, 'version': '1.0.0',
-            'scripts': {'start': 'node start.mjs'}, 'dependencies': {'@yakult-green-tea/qq-music-api': MUSIC_VERSION}}, indent=2))
-        atomic_write(music / 'start.mjs', (root / 'scripts/start-local-qq-music-api.mjs').read_text())
-        atomic_write(root / ECOSYSTEM, ecosystem(NAMES[0], root, node_dir, args.port, True))
-        atomic_write(music / ECOSYSTEM, ecosystem(NAMES[1], music, node_dir, args.music_port))
+        atomic_write(root / ECOSYSTEM, ecosystem(APP_NAME, root, node_dir, args.port))
     step('网站配置', configure)
     step('博客依赖', lambda: run([node_dir / 'bin/npm', 'ci', '--no-audit', '--no-fund'], cwd=root, env=env))
-    step('音乐依赖', lambda: run([node_dir / 'bin/npm', 'install', '--omit=dev', '--no-audit', '--no-fund'], cwd=music, env=env))
     step('构建博客', lambda: run([node_dir / 'bin/npm', 'run', 'build'], cwd=root, env=env))
     def start():
         running = {app['name'] for app in pm2_apps(node_dir, env)
                    if app.get('pid') and app.get('pm2_env', {}).get('status') == 'online'}
-        for name, directory, port in ((NAMES[1], music, args.music_port), (NAMES[0], root, args.port)):
-            if panel:
-                panel_call('register', {'name': name, 'root': str(directory), 'port': port, 'version': node_dir.name,
-                    'config': str(directory / ECOSYSTEM), 'domains': [domain] if name == NAMES[0] else []})
-            if name not in running:
-                run([node_dir / 'bin/pm2', 'start', directory / ECOSYSTEM], env=env)
+        if panel:
+            panel_call('register', {'name': APP_NAME, 'root': str(root), 'port': args.port, 'version': node_dir.name,
+                                    'config': str(root / ECOSYSTEM), 'domains': [domain]})
+        if APP_NAME not in running:
+            run([node_dir / 'bin/pm2', 'start', root / ECOSYSTEM], env=env)
         health(args.port, '/api/health/deploy')
-        health(args.music_port)
         commit = run(['git', '-C', root, 'rev-parse', 'HEAD'], capture=True)
         atomic_write(root / 'data/deploy-commit', commit + '\n')
     step('启动服务', start, always=True)
@@ -539,7 +510,6 @@ def install(args):
         run(['systemctl', 'enable', 'pm2-root'])
     step('开机启动', startup)
     health(args.port, '/api/health/deploy')
-    health(args.music_port)
     if panel and not all(panel_call('status', {}).values()):
         raise InstallError('服务已运行，但面板状态校验未通过，请检查面板 PM2 版本')
     # Verify reverse proxy routing locally, independent of whether DNS has propagated.
@@ -556,7 +526,7 @@ def install(args):
         raise InstallError('域名反向代理返回的版本与本次安装不一致，请检查域名映射')
     state['complete'] = True
     atomic_write(root / RECEIPT, json.dumps(state))
-    print(f'\n安装完成：{scheme}://{domain}/admin\n后台 → 设置 → 备份与恢复：上传本地备份，或填写 WebDAV 与旧站恢复密钥。\n初始管理员密码在 {root}/.env.local 的 ADMIN_PASSWORD。\n面板项目：yezi-blog、api_music_yezi_me。音乐端口仅本机可访问。')
+    print(f'\n安装完成：{scheme}://{domain}/admin\n后台 → 设置 → 备份与恢复：上传本地备份，或填写 WebDAV 与旧站恢复密钥。\n初始管理员密码在 {root}/.env.local 的 ADMIN_PASSWORD。\n面板项目：yezi-blog（含 QQ 音乐）。')
     show_login_password(root)
     if not args.https:
         print('当前使用 HTTP；正式使用前请在面板配置 HTTPS，并更新网站地址、SESSION_COOKIE_SECURE=true、DEPLOY_DIRECT_HTTP=false 后重启博客。')
