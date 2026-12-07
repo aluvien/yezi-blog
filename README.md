@@ -3,12 +3,12 @@
 个人博客：文章、想法（类朋友圈短内容）、作品集与评论。前后台一体，数据存放在本地 SQLite（`better-sqlite3`）；QQ 音乐和 Telegram 属于可选的本机/外部通知能力，不启用时仍可独立运行。
 
 - 前台：首页内容流、文章详情（Markdown 排版）、想法、作品、关于、评论（无感防垃圾、审核后展示、作者回复）、全站音乐播放器
-- 后台：`/admin` 管理文章草稿与发布、分类、附件、想法、作品，以及评论审核、撤回和作者回复；站点设置可修改页头、页脚、Logo 与音乐播放器；可接入自建 QQ Music API 扫码登录并搜索选歌；文章编辑器支持引用公众号/网页文章
+- 后台 `/admin` 提供桌面和手机工作台，支持文章搜索、筛选、草稿与发布，以及絮语、作品、分类、附件和评论管理。后台设置提供主题切换、备份恢复和 GitHub 同步，音乐设置支持 QQ 音乐扫码登录与选歌。
 - SEO：全站 metadata、Open Graph、`sitemap.xml`、`robots.txt`、`rss.xml`
 
 ## 界面截图
 
-截图使用本地生产模式生成，覆盖前台桌面端、前台手机端和后台手机端。全部截图于 2026-09-01 重新采集，使用本地演示库当前的 Mortal 主题与正常亮色模式；桌面截图为 1440×1000，手机截图为 390×844。后台截图中的仪表盘卡片、分类/标签管理、文章元信息、评论审核和站点设置均来自本地演示库，实际颜色会随后台主题设置变化。
+截图使用本地生产模式与演示数据。前台截图采集于 2026 年 9 月 1 日，后台截图更新于 2026 年 12 月 7 日。桌面截图为 1440×1000，手机截图为 390×844。
 
 ### 前台桌面端
 
@@ -22,15 +22,28 @@
 | --- | --- | --- | --- |
 | ![前台首页手机端](docs/screenshots/frontend-home-mobile.jpg) | ![文章详情手机端](docs/screenshots/frontend-article-mobile.jpg) | ![想法手机端](docs/screenshots/frontend-moments-mobile.jpg) | ![作品集手机端](docs/screenshots/frontend-works-mobile.jpg) |
 
+### 后台桌面端
+
+![后台概览桌面端，包含最近编辑、待审评论和站点状态](docs/screenshots/admin-dashboard-desktop.jpg)
+
+![文章编辑器桌面端，包含顶部操作栏和右侧文章设置](docs/screenshots/admin-editor-desktop.jpg)
+
 ### 后台手机端
 
-| 仪表盘 | 文章管理 | 想法管理 | 作品管理 |
+| 后台概览 | 文章管理 | 絮语管理 | 作品管理 |
 | --- | --- | --- | --- |
-| ![后台仪表盘手机端](docs/screenshots/admin-dashboard-mobile.jpg) | ![后台文章管理手机端](docs/screenshots/admin-posts-mobile.jpg) | ![后台想法管理手机端](docs/screenshots/admin-moments-mobile.jpg) | ![后台作品管理手机端](docs/screenshots/admin-works-mobile.jpg) |
+| ![后台概览手机端](docs/screenshots/admin-dashboard-mobile.jpg) | ![后台文章管理手机端](docs/screenshots/admin-posts-mobile.jpg) | ![后台絮语管理手机端](docs/screenshots/admin-moments-mobile.jpg) | ![后台作品管理手机端](docs/screenshots/admin-works-mobile.jpg) |
 
 | 评论管理 | 分类与标签 | 站点设置 |
 | --- | --- | --- |
 | ![后台评论管理手机端](docs/screenshots/admin-comments-mobile.jpg) | ![后台分类与标签手机端](docs/screenshots/admin-taxonomy-mobile.jpg) | ![后台站点设置手机端](docs/screenshots/admin-settings-mobile.jpg) |
+
+## 后台工作台
+
+- **后台概览**按更新时间列出最近编辑的文章，有待审评论时显示处理入口。右侧可查看正在运行的 GitHub 提交、QQ 音乐检测结果和最近本地备份。
+- **文章列表**可按草稿、已发布筛选，也可搜索标题、链接别名和正文。点标题继续编辑，查看已发布文章和删除入口在每行的「更多操作」里。
+- **文章编辑**的预览和保存按钮在滚动时保持可见。右侧配置附件、发布状态、分类和封面，搜索摘要与索引设置可按需展开。正文工具栏支持 Markdown、媒体和网页文章引用。
+- **导航与主题**提供可收起的桌面侧栏、手机菜单和明暗主题切换。
 
 ## 技术栈
 
@@ -191,7 +204,7 @@ Bilibili 支持完整视频 URL、BV/av ID 和分 P 参数，YouTube 支持完�
 
 ## 文章引用
 
-文章编辑器工具栏中的“文章引用”支持粘贴微信公众号或普通网页文章链接。后台服务端会读取网页公开的标题、来源、作者、日期、描述和封面，编辑器预览后将快照以紧凑标记写入正文；前台渲染时只使用文章内的快照，不会让每位访客再次请求第三方网页，因此不会拖慢文章首屏。后台仪表盘的“引用管理”页可以查看所有引用及其所在文章。
+文章编辑器工具栏中的“文章引用”支持粘贴微信公众号或普通网页文章链接。后台服务端会读取网页公开的标题、来源、作者、日期、描述和封面，编辑器预览后将快照以紧凑标记写入正文；前台渲染时只使用文章内的快照，不会让每位访客再次请求第三方网页，因此不会拖慢文章首屏。后台「小记 → 收藏引用」可以查看引用及其关联文章。
 
 读取引用时默认会额外保存“私有阅读归档”：原始 HTML 以 gzip 形式写到 `data/reference-archives/`，并用 Readability 提取正文、移除导航/广告/脚本/推荐模块，再经严格 HTML 白名单清洗后保存到 SQLite。若配置 LLM，归档时会让 AI 从候选正文块中识别并排除无关文本，同时生成摘要和要点；模型只返回保留块编号，服务端从已清洗 HTML 重建正文，不使用模型输出的 HTML。正文图片默认也会下载到 `data/ref/<归档哈希>/`，阅读页仅通过管理员接口读取，因此原站防盗链或失效后仍可查看；单张图片下载失败时才降级使用本站代理。归档仅在管理员后台的“引用管理 → 阅读缓存”中可见，绝不会向访客公开全文；可随时从管理页更新正文或下载原始快照。请只归档自己有权保存的内容，并保留来源与原文链接。
 
@@ -404,7 +417,7 @@ npm run demo:taxonomy
 
 `npm run seed` 会插入 2 篇文章、3 条想法、2 个作品和几条评论；它会先检查表是否为空，非空则直接跳过，不会污染已有数据。
 
-`npm run demo:taxonomy` 会幂等地补充技术实践、阅读笔记、音乐与影像等分类，并为演示文章写入 Next.js、Markdown、音乐、摄影等标签。它不会删除或覆盖想法、作品、评论和音乐设置，重复执行也不会生成重复分类。README 截图使用的本地数据包括 6 篇文章、4 条想法、2 个作品、5 条评论、5 个分类和 15 个标签；`data/` 与上传文件目录被 `.gitignore` 忽略，实际部署时请在目标环境单独初始化和持久化数据库。
+`npm run demo:taxonomy` 会幂等地补充技术实践、阅读笔记、音乐与影像等分类，并为演示文章写入 Next.js、Markdown、音乐、摄影等标签。它不会删除或覆盖想法、作品、评论和音乐设置，重复执行也不会生成重复分类。后台截图还加入了示例草稿和附件，便于展示筛选和编辑流程。`data/` 与上传文件目录被 `.gitignore` 忽略，实际部署时请在目标环境单独初始化和持久化数据库。
 
 ## 生产部署
 
@@ -420,6 +433,8 @@ pm2 save && pm2 startup         # 开机自启
 后台“同步 GitHub”和终端 `npm run deploy` 共用 `scripts/deploy-in-place.mjs`：先检查 GitHub main 与已部署版本，相同提交直接结束，不安装、不构建、不重启。按钮仅在确认有新版本时可用；版本检查失败、源码有改动或任务运行中时禁用。服务端和更新脚本会再次确认版本，防止重复点击导致重复部署。
 
 SG-TEN 使用 GitHub 预构建。main 的 CI 在 Ubuntu 22.04 x86-64 上生成加密的 standalone 发布包。服务器按提交号、签名、SHA-256 和 Node ABI 校验，提前解包并用线上数据库只读预检。端到端测试通过后，CI 为同一包的摘要签发通过凭证，后台随即允许切换。发布准备由短时运行的 `node scripts/prepare-prebuilt.mjs` 完成，网站进程只读取就绪状态。
+
+启用预构建后，在后台「站点设置」查看版本状态。「新版本正在等待测试或本机预检」表示 GitHub 已有新提交，发布包仍在准备，网站继续运行当前版本。显示「GitHub 有新版本，可更新」时，点击「同步 GitHub」即可备份并切换。状态中的「本地」是当前运行的提交，「最新」是 GitHub `main` 的最新提交。
 
 预构建部署通过环境文件里的 `DEPLOY_PREBUILT_DIR` 启用。该目录应位于站点文档根目录以外、与项目同一文件系统，权限为 0700，存放解密私钥 `recipient.key` 和 Ed25519 验签公钥 `signer.pub`。仓库 Actions 变量 `RELEASE_RECIPIENT_CERT` 保存对应的 RSA 公钥证书，secret `RELEASE_SIGNING_KEY` 保存签名私钥。GitHub 发布的预发行标签为 `runtime-<完整提交号>`。CI 发送带签名的通知，systemd 监视目录内的 `notify-built` 与 `notify-passed` 两个文件并启动准备命令。定时检查补偿错过的通知，准备失败可重试，日志可通过 `journalctl -u yezi-prebuilt.service` 查看。
 
