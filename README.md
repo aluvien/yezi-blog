@@ -30,13 +30,17 @@
 
 ### 后台手机端
 
-| 后台概览 | 文章管理 | 絮语管理 | 作品管理 |
-| --- | --- | --- | --- |
-| ![后台概览手机端](docs/screenshots/admin-dashboard-mobile.jpg) | ![后台文章管理手机端](docs/screenshots/admin-posts-mobile.jpg) | ![后台絮语管理手机端](docs/screenshots/admin-moments-mobile.jpg) | ![后台作品管理手机端](docs/screenshots/admin-works-mobile.jpg) |
+| 后台概览 | 手机菜单 | 文章编辑 |
+| --- | --- | --- |
+| ![新版后台概览](docs/screenshots/admin-mobile/dashboard.jpg) | ![展开的手机菜单，含絮语微风图标](docs/screenshots/admin-mobile/menu.jpg) | ![文章编辑页，顶部可预览和保存](docs/screenshots/admin-mobile/editor.jpg) |
+
+| 文章管理 | 絮语管理 | 作品管理 |
+| --- | --- | --- |
+| ![文章列表，支持搜索和草稿筛选](docs/screenshots/admin-mobile/posts.jpg) | ![后台絮语管理手机端](docs/screenshots/admin-mobile/moments.jpg) | ![后台作品管理手机端](docs/screenshots/admin-mobile/works.jpg) |
 
 | 评论管理 | 分类与标签 | 站点设置 |
 | --- | --- | --- |
-| ![后台评论管理手机端](docs/screenshots/admin-comments-mobile.jpg) | ![后台分类与标签手机端](docs/screenshots/admin-taxonomy-mobile.jpg) | ![后台站点设置手机端](docs/screenshots/admin-settings-mobile.jpg) |
+| ![后台评论管理手机端](docs/screenshots/admin-mobile/comments.jpg) | ![后台分类与标签手机端](docs/screenshots/admin-mobile/taxonomy.jpg) | ![后台站点设置手机端](docs/screenshots/admin-mobile/settings.jpg) |
 
 ## 后台工作台
 
