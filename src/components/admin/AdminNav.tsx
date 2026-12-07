@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Feather, FileText, LayoutDashboard, MessageCircle, Music2, Palette, Paperclip, Settings, ShieldCheck, Tags, UserRound, type LucideIcon } from "lucide-react";
+import { BookOpen, FileText, LayoutDashboard, MessageCircle, Music2, Palette, Paperclip, Quote, Settings, ShieldCheck, Tags, UserRound, type LucideIcon } from "lucide-react";
 
 type AdminNavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean; pending?: boolean; match?: string[] };
 
@@ -10,7 +10,7 @@ export const ADMIN_NAV: Array<{ group: string; items: AdminNavItem[] }> = [
   { group: "工作台", items: [{ href: "/admin", label: "后台概览", icon: LayoutDashboard, exact: true }] },
   { group: "内容", items: [
     { href: "/admin/posts", label: "文章", icon: FileText },
-    { href: "/admin/moments", label: "絮语", icon: Feather },
+    { href: "/admin/moments", label: "絮语", icon: Quote },
     { href: "/admin/life", label: "小记", icon: BookOpen, match: ["/admin/life", "/admin/works", "/admin/references"] },
     { href: "/admin/categories", label: "分类与标签", icon: Tags },
     { href: "/admin/attachments", label: "附件管理", icon: Paperclip },

@@ -271,6 +271,33 @@ html[data-theme="dark"] .admin-workspace .admin-nav-count {
   gap:14px;
 }
 
+.admin-workspace .admin-theme-toggle {
+  display:inline-flex;
+  border-radius:50%;
+  transition:background-color 180ms ease, color 180ms ease;
+}
+
+@media (hover:hover) and (pointer:fine) {
+  .admin-workspace .admin-theme-toggle:hover {
+    background-color:var(--admin-accent-soft);
+    color:var(--accent);
+  }
+}
+
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .admin-workspace .admin-theme-icon {
+    transition:transform 220ms cubic-bezier(.2,.75,.25,1);
+  }
+
+  .admin-workspace .admin-theme-toggle:hover .admin-theme-icon--moon {
+    transform:rotate(-14deg) scale(1.12);
+  }
+
+  .admin-workspace .admin-theme-toggle:hover .admin-theme-icon--sun {
+    transform:rotate(20deg) scale(1.12);
+  }
+}
+
 .admin-domain-chip {
   display:flex;
   align-items:center;
@@ -1496,7 +1523,6 @@ html .admin-shell.admin-workspace :is(.border-neutral-100,.border-neutral-200,.b
 }
 
 
-.admin-workspace .admin-theme-toggle { display: inline-flex; }
 html[data-theme="dark"] .admin-workspace .admin-status-tag.is-good { color: #a3c8ab; }
 @media (max-width: 639px) {
   .admin-local-backup-row > div { flex-direction: column; }
