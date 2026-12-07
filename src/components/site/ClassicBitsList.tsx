@@ -6,6 +6,7 @@ import { groupMomentImages, parseMomentImages, parseMomentTags } from "@/lib/mom
 import { foldedMomentMusic, splitMomentContent } from "@/lib/music";
 import { formatDate } from "@/lib/format";
 import { parsePostTags } from "@/lib/post-tags";
+import { MomentBodySegment } from "@/components/site/MomentBodySegment";
 import { MusicEmbed } from "@/components/site/MusicEmbed";
 import { MomentLocation } from "@/components/site/MomentLocation";
 import { LightboxOverlay } from "@/components/site/ImageLightbox";
@@ -64,7 +65,9 @@ function ClassicBitCard({ moment, authorName, authorAvatar, prioritize, commentC
       {moment.music_placement === "top" && positionedMusic.map((seg, index) => seg.kind === "music" ? <MusicEmbed key={`top-${index}`} spec={seg.value} /> : null)}
       {moment.image_placement === "top" && imageContent}
       <div className="bit-body">
-        {contentSegments.map((segment, index) => segment.kind === "music" ? <MusicEmbed key={index} spec={segment.value} /> : <p key={index}>{segment.value}</p>)}
+        {contentSegments.map((segment, index) => (
+          <MomentBodySegment key={index} segment={segment} />
+        ))}
       </div>
       {moment.music_placement === "bottom" && positionedMusic.map((seg, index) => seg.kind === "music" ? <MusicEmbed key={`bottom-${index}`} spec={seg.value} /> : null)}
       {moment.image_placement !== "top" && imageContent}

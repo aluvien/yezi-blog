@@ -11,6 +11,7 @@ import { MetricIcon, type MetricIconType } from "@/components/site/MetricIcon";
 import { MomentImages } from "@/components/site/MomentImages";
 import { LikeButton } from "@/components/site/LikeButton";
 import { foldedMomentMusic, splitMomentContent } from "@/lib/music";
+import { MomentBodySegment } from "@/components/site/MomentBodySegment";
 import { MusicEmbed } from "@/components/site/MusicEmbed";
 import { MomentLocation } from "@/components/site/MomentLocation";
 import { useMomentView } from "@/components/site/MomentViewTracker";
@@ -63,13 +64,9 @@ function MobileMemo({ moment, commentCount, metrics, authorName, authorAvatar, a
       <div className="mobile-feed-memo-content">
         {moment.music_placement === "top" && positionedMusic.map((seg, index) => seg.kind === "music" ? <MusicEmbed key={`top-${index}`} spec={seg.value} /> : null)}
         {moment.image_placement === "top" && imageContent}
-        {contentSegments.map((seg, index) =>
-          seg.kind === "text" ? (
-            <p key={index}>{seg.value}</p>
-          ) : (
-            <MusicEmbed key={index} spec={seg.value} />
-          ),
-        )}
+        {contentSegments.map((segment, index) => (
+          <MomentBodySegment key={index} segment={segment} />
+        ))}
         {moment.music_placement === "bottom" && positionedMusic.map((seg, index) => seg.kind === "music" ? <MusicEmbed key={`bottom-${index}`} spec={seg.value} /> : null)}
         {moment.image_placement !== "top" && imageContent}
       </div>

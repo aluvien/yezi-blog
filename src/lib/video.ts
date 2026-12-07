@@ -33,6 +33,17 @@ export function isBilibiliShortUrl(input: string): boolean {
   }
 }
 
+/** Direct media supported by the article and moment players. */
+export function isDirectVideoSource(raw: string): boolean {
+  if (!raw.startsWith("/uploads/") && !/^https?:\/\//i.test(raw)) return false;
+  try {
+    const url = new URL(raw, "https://local.invalid");
+    return !raw.includes("\\") && !url.username && !url.password && /\.(mp4|mov|m4v|webm|m3u8)$/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
 function parseBilibiliInput(input: string): Pick<VideoSpec, "id" | "page"> | null {
   const direct = input.match(BILIBILI_ID_PATTERN);
   if (direct) return { id: direct[0] };

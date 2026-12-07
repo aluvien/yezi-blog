@@ -30,3 +30,29 @@ test("native attachment positions persist and render above or below body in the 
     expect((await page.request.delete(`/api/admin/v1/moments/${data.id}`)).ok()).toBe(true);
   }
 });
+
+test("saved moment videos render in the list, home feed and search results", async ({ page }) => {
+  const login = await page.request.post("/api/admin/login", { data: { password: "e2e-test-password" } });
+  expect(login.ok()).toBe(true);
+  const response = await page.request.post("/api/admin/v1/moments", { data: {
+    content: "视频记录\n!video bilibili:BV1xx411c7mD:2\nhttps://youtu.be/dQw4w9WgXcQ\n!video /uploads/clip.mp4",
+    images: [],
+  } });
+  expect(response.ok()).toBe(true);
+  const { data } = await response.json();
+  try {
+    await page.route(/https:\/\/(player\.bilibili\.com|www\.youtube-nocookie\.com)\//, route => route.fulfill({ body: "" }));
+    for (const path of ["/moments", "/", "/search?q=视频记录"]) {
+      await page.goto(path);
+      const card = page.locator(`#moment-${data.id}`);
+      await expect(card.getByTitle("Bilibili 视频")).toBeVisible();
+      await expect(card.getByTitle("YouTube 视频")).toBeVisible();
+      await expect(card.getByTitle("Bilibili 视频")).toHaveAttribute("src", /player\.bilibili\.com.*bvid=BV1xx411c7mD&page=2/);
+      await expect(card.getByTitle("YouTube 视频")).toHaveAttribute("src", /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
+      await expect(card.locator("video[controls]")).toHaveAttribute("src", "/uploads/clip.mp4");
+      await expect(card).not.toContainText("!video");
+    }
+  } finally {
+    expect((await page.request.delete(`/api/admin/v1/moments/${data.id}`)).ok()).toBe(true);
+  }
+});
