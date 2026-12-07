@@ -1,4 +1,5 @@
 import { isProcessLockBusy } from "../../../scripts/process-lock.mjs";
+import { preparedDirectory } from "../../../scripts/prepared-directory.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -185,6 +186,7 @@ export async function syncLatestGithub(): Promise<SyncGithubActionResult> {
     if (isProcessLockBusy(path.join(path.dirname(statusFile), ".deploy.lock"))) return { ok: false, error: "已有一次部署正在执行，请等待完成" };
     const version = await getGithubVersionStatus({ bypassCache: true });
     if (version.status === "up-to-date") return { ok: true, changed: false, message: "代码已是最新，无需更新，网站继续正常运行。" };
+    if (version.preparing) return { ok: false, error: "新版本正在准备，测试和本机预检通过后即可更新" };
     if (version.status !== "outdated") return { ok: false, error: version.error || "无法确认有新版本，已取消更新" };
     const runner = path.join(projectDir, "scripts", "deploy-in-place.mjs");
     const launcher = path.join(projectDir, "scripts", "launch-detached-deploy.mjs");
@@ -225,7 +227,7 @@ export async function syncLatestGithub(): Promise<SyncGithubActionResult> {
       ok: true,
       changed: true,
       taskId,
-      message: "已启动更新；安装、构建和预检期间旧站保持在线，切换版本时短暂重启。",
+      message: process.env.DEPLOY_PREBUILT_DIR ? "正在备份并切换到已预检的版本。" : "已启动更新；安装、构建和预检期间旧站保持在线，切换版本时短暂重启。",
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "同步或部署异常";
@@ -324,6 +326,7 @@ export async function getGithubVersionStatus(options?: { bypassCache?: boolean }
       status: localCommit === remoteCommit ? "up-to-date" : "outdated",
       localCommit: shortCommit(localCommit),
       remoteCommit: shortCommit(remoteCommit),
+      ...(localCommit !== remoteCommit && process.env.DEPLOY_PREBUILT_DIR ? { preparing: !fs.existsSync(path.join(preparedDirectory(process.env.DEPLOY_PREBUILT_DIR, remoteCommit), "ready")) } : {}),
     });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "未知错误";

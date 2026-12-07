@@ -10,7 +10,11 @@ concurrency:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    outputs:
+      digest: ${{ steps.package.outputs.digest }}
+    permissions:
+      contents: read
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -42,12 +46,61 @@ jobs:
       - name: Coverage baseline
         run: npm run test:coverage
       - name: Production build
+        env:
+          SERVER_ACTION_ALLOWED_ORIGINS: https://yezi.me
         run: npm run build
       - name: Standalone production smoke
         run: npm run test:production
 
-  e2e:
+      - name: Package tested standalone
+        id: package
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RELEASE_RECIPIENT_CERT != ''
+        env:
+          NEXT_PUBLIC_SITE_URL: https://yezi.me
+          RELEASE_RECIPIENT_CERT: ${{ vars.RELEASE_RECIPIENT_CERT }}
+        run: |
+          bash scripts/package-prebuilt.sh
+          echo "digest=$(sha256sum "$RUNNER_TEMP/runtime.cms" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Transfer encrypted build
+        if: steps.package.outputs.digest != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-runtime
+          path: ${{ runner.temp }}/runtime.cms
+          compression-level: 0
+          retention-days: 1
+
+  publish:
     needs: quality
+    if: needs.quality.outputs.digest != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: encrypted-runtime
+          path: ${{ runner.temp }}
+      - name: Publish encrypted build for preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          DIGEST: ${{ needs.quality.outputs.digest }}
+        run: |
+          cd "$RUNNER_TEMP"
+          echo "$DIGEST  runtime.cms" | sha256sum --check
+          node "$GITHUB_WORKSPACE/scripts/release-manifest.mjs" built "$DIGEST" built.json
+          tag="runtime-$GITHUB_SHA"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Runtime ${GITHUB_SHA:0:7}" --notes "Encrypted SG-TEN runtime."
+          fi
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" runtime.cms built.json --clobber
+      - name: Wake server preparation
+        continue-on-error: true
+        run: curl --fail --silent --show-error --max-time 6 -H 'Content-Type:application/json' --data-binary @"$RUNNER_TEMP/built.json" https://yezi.me/api/deploy/prepare
+
+  e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -64,3 +117,22 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: E2E smoke tests
         run: npm run test:e2e
+
+  approve-release:
+    needs: [quality, publish, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Approve the tested digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          DIGEST: ${{ needs.quality.outputs.digest }}
+        run: |
+          node scripts/release-manifest.mjs passed "$DIGEST" "$RUNNER_TEMP/passed.json"
+          gh release upload "runtime-$GITHUB_SHA" "$RUNNER_TEMP/passed.json" --clobber
+      - name: Wake server preparation
+        continue-on-error: true
+        run: curl --fail --silent --show-error --max-time 6 -H 'Content-Type:application/json' --data-binary @"$RUNNER_TEMP/passed.json" https://yezi.me/api/deploy/prepare

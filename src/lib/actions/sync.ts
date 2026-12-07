@@ -32,6 +32,7 @@ export type GithubVersionStatus = {
   status: "up-to-date" | "outdated" | "dirty" | "unavailable";
   localCommit?: string;
   remoteCommit?: string;
+  preparing?: boolean;
   error?: string;
 };
 
