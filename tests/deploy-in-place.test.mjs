@@ -360,3 +360,23 @@ test("an image-cache copy failure leaves the original site and cache online", as
   assert.equal(f.git("rev-parse", "HEAD"), f.old);
   assert.ok(!f.events().some(e => e.command === "pm2" && e.args[0] !== "jlist"));
 });
+
+test("prebuilt updates require a prepared exact commit and skip npm install and build", async t => {
+  const f = await fixture(t);
+  const cache = path.join(path.dirname(f.root), "prepared");
+  const env = { ...f.env, DEPLOY_PREBUILT_DIR: cache };
+  await assert.rejects(deploy(env), /尚未通过测试和本机预检/);
+  assert.ok(f.events().every(e => e.command === "pm2" && e.args[0] === "jlist"));
+  const prepared = path.join(cache, f.latest);
+  const source = path.join(prepared, "source");
+  fs.mkdirSync(source, { recursive: true });
+  for (const name of ["node_modules", ".next", "package.json", "scripts"]) {
+    fs.cpSync(path.join(f.root, name), path.join(source, name), { recursive: true });
+  }
+  fs.writeFileSync(path.join(source, ".next", "version"), "new");
+  fs.writeFileSync(path.join(prepared, "ready"), "approved");
+  await deploy(env);
+  assert.equal(fs.readFileSync(path.join(f.root, ".next", "version"), "utf8"), "new");
+  assert.equal(fs.readFileSync(path.join(f.root, "data", "deploy-commit"), "utf8").trim(), f.latest);
+  assert.deepEqual(f.events().filter(e => e.command === "npm").map(e => e.args), [["run", "backup"]]);
+});

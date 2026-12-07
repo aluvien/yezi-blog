@@ -1,3 +1,4 @@
+import { preparedDirectory } from "./prepared-directory.mjs";
 import { acquireProcessLock, releaseProcessLock, isProcessLockBusy } from "./process-lock.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -40,7 +41,7 @@ export function runDeploymentCommand(command, args, cwd, env, timeout = 30_000) 
 }
 const run = runDeploymentCommand;
 
-function readEnvironment(file) {
+export function readEnvironment(file) {
   if ((fs.statSync(file).mode & 0o777) !== 0o600) throw new Error(`环境文件权限必须为 0600：${file}`);
   const values = {};
   for (const raw of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
@@ -154,6 +155,36 @@ export function retainPreviousStaticAssets(project, staging) {
   fs.writeFileSync(path.join(staging, ".next", manifestName), JSON.stringify(retained), { mode: 0o600 });
 }
 
+export async function preflightCandidate(project, staging, buildEnv, health) {
+  // The running standalone server keeps optimized images here. Carry that
+  // cache into the candidate to avoid re-encoding every image after updates.
+  // Copy before the stop boundary: any copy failure leaves the live site up.
+  const imageCache = path.join(project, ".next", "standalone", ".next", "cache", "images");
+  if (fs.existsSync(imageCache)) {
+    fs.cpSync(imageCache, path.join(staging, ".next", "standalone", ".next", "cache", "images"), { recursive: true, force: false });
+  }
+  // Use the normal startup wrapper for asset preparation and a read-only smoke.
+  const port = await reservePort();
+  const candidate = spawn(process.execPath, [path.join(staging, "scripts", "start-standalone.mjs")], {
+    cwd: staging, env: { ...buildEnv, PORT: String(port), HOSTNAME: "127.0.0.1" }, stdio: "ignore",
+  });
+  let candidateError;
+  candidate.on("error", (error) => { candidateError = error; });
+  try {
+    await verifyHttp(`http://127.0.0.1:${port}/api/health/deploy`, health);
+    if (candidateError) throw candidateError;
+  } finally {
+    if (candidate.exitCode === null && candidate.signalCode === null && candidate.pid) {
+      const exited = once(candidate, "exit");
+      candidate.kill("SIGTERM");
+      let timer;
+      await Promise.race([exited, new Promise((resolve) => { timer = setTimeout(resolve, 5_000); })]);
+      clearTimeout(timer);
+      if (candidate.exitCode === null && candidate.signalCode === null) { candidate.kill("SIGKILL"); await exited; }
+    }
+  }
+}
+
 /** The terminal and dashboard share this project-directory update workflow. */
 export async function deployInPlace({ env = process.env, healthAttempts = 80, healthInterval = 500, npmCommand = "npm" } = {}) {
   // Explicit launcher settings take precedence over the file. No release directories
@@ -256,43 +287,24 @@ export async function deployInPlace({ env = process.env, healthAttempts = 80, he
     }
     console.log(`[deploy] main ${commit.slice(0, 7)}; preparing while ${processName} stays online`);
     fs.mkdirSync(workspace, { mode: 0o700 });
-    fs.mkdirSync(staging, { mode: 0o700 });
+    if (!commandEnv.DEPLOY_PREBUILT_DIR) fs.mkdirSync(staging, { mode: 0o700 });
     fs.mkdirSync(backup, { mode: 0o700 });
-    const archive = path.join(workspace, "source.tar");
-    await run("git", ["archive", "--format=tar", "--output", archive, commit], project, commandEnv, 60_000);
-    await run("tar", ["-xf", archive, "-C", staging], project, commandEnv, 60_000);
     const buildEnv = { ...commandEnv, BLOG_ROOT: stateRoot, BLOG_DB_PATH: database, BLOG_ENV_FILE: environmentFile, BLOG_BUILD_READONLY: "true", DEPLOY_BUILD_COMMIT: commit };
-    writeStatus("building", { stage: "installing", step: 2, message: "正在工作目录安装依赖，旧站保持在线" });
-    await run(npmCommand, ["ci", "--cache", npmCache, "--include=dev", "--no-audit", "--no-fund"], staging, buildEnv, 300_000);
-    writeStatus("building", { stage: "building", step: 3, message: "正在构建新版本，旧站保持在线" });
-    await run(npmCommand, ["run", "build"], staging, buildEnv, 300_000);
-    // The running standalone server keeps optimized images here. Carry that
-    // cache into the candidate to avoid re-encoding every image after updates.
-    // Copy before the stop boundary: any copy failure leaves the live site up.
-    const imageCache = path.join(project, ".next", "standalone", ".next", "cache", "images");
-    if (fs.existsSync(imageCache)) {
-      fs.cpSync(imageCache, path.join(staging, ".next", "standalone", ".next", "cache", "images"), { recursive: true, force: false });
-    }
-    writeStatus("building", { stage: "verifying", step: 4, message: "正在预检新版本，旧站保持在线" });
-    // Use the normal startup wrapper for asset preparation and a read-only smoke.
-    const port = await reservePort();
-    const candidate = spawn(process.execPath, [path.join(staging, "scripts", "start-standalone.mjs")], {
-      cwd: staging, env: { ...buildEnv, PORT: String(port), HOSTNAME: "127.0.0.1" }, stdio: "ignore",
-    });
-    let candidateError;
-    candidate.on("error", (error) => { candidateError = error; });
-    try {
-      await verifyHttp(`http://127.0.0.1:${port}/api/health/deploy`, health);
-      if (candidateError) throw candidateError;
-    } finally {
-      if (candidate.exitCode === null && candidate.signalCode === null && candidate.pid) {
-        const exited = once(candidate, "exit");
-        candidate.kill("SIGTERM");
-        let timer;
-        await Promise.race([exited, new Promise((resolve) => { timer = setTimeout(resolve, 5_000); })]);
-        clearTimeout(timer);
-        if (candidate.exitCode === null && candidate.signalCode === null) { candidate.kill("SIGKILL"); await exited; }
-      }
+    if (commandEnv.DEPLOY_PREBUILT_DIR) {
+      const prepared = preparedDirectory(commandEnv.DEPLOY_PREBUILT_DIR, commit);
+      if (!fs.existsSync(path.join(prepared, "ready"))) throw new Error("GitHub 发布包尚未通过测试和本机预检");
+      fs.renameSync(path.join(prepared, "source"), staging);
+      fs.rmSync(prepared, { recursive: true, force: true });
+    } else {
+      const archive = path.join(workspace, "source.tar");
+      await run("git", ["archive", "--format=tar", "--output", archive, commit], project, commandEnv, 60_000);
+      await run("tar", ["-xf", archive, "-C", staging], project, commandEnv, 60_000);
+      writeStatus("building", { stage: "installing", step: 2, message: "正在工作目录安装依赖，旧站保持在线" });
+      await run(npmCommand, ["ci", "--cache", npmCache, "--include=dev", "--no-audit", "--no-fund"], staging, buildEnv, 300_000);
+      writeStatus("building", { stage: "building", step: 3, message: "正在构建新版本，旧站保持在线" });
+      await run(npmCommand, ["run", "build"], staging, buildEnv, 300_000);
+      writeStatus("building", { stage: "verifying", step: 4, message: "正在预检新版本，旧站保持在线" });
+      await preflightCandidate(project, staging, buildEnv, health);
     }
     // Reject changes made outside the deployment lock while we were building.
     if ((await run("git", ["rev-parse", "HEAD"], project, commandEnv)).trim() !== previousCommit

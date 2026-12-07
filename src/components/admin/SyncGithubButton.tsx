@@ -35,7 +35,7 @@ export default function SyncGithubButton({ trailingAction }: Props) {
   const [checkingVersion, setCheckingVersion] = useState(true);
   const deploying = isActive(deploy);
   const pending = starting || deploying;
-  const canUpdate = !pending && !checkingVersion && version?.status === "outdated";
+  const canUpdate = !pending && !checkingVersion && version?.status === "outdated" && !version.preparing;
 
   async function checkVersion() {
     setCheckingVersion(true);
@@ -56,6 +56,16 @@ export default function SyncGithubButton({ trailingAction }: Props) {
     });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!version?.preparing) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      const result = await readVersionStatus();
+      if (active) setVersion(result);
+    }, 15_000);
+    return () => { active = false; clearTimeout(timer); };
+  }, [version]);
 
   // Keep reading the durable task after refresh and across the brief PM2 restart.
   // Stable JSON endpoints continue to work when this page has an old JS bundle.
@@ -125,7 +135,7 @@ export default function SyncGithubButton({ trailingAction }: Props) {
       <div className="mt-2 min-h-10 w-full text-left text-xs leading-5" aria-live="polite">
         {checkingVersion && <p className="text-neutral-400">正在检查 GitHub 最新版本…</p>}
         {!checkingVersion && version?.status === "up-to-date" && <p className="text-neutral-400">代码已是最新 · {version.localCommit}</p>}
-        {!checkingVersion && version?.status === "outdated" && <p className="font-medium text-amber-600">GitHub 有新版本（本地 {version.localCommit} · 最新 {version.remoteCommit}）</p>}
+        {!checkingVersion && version?.status === "outdated" && <p className="font-medium text-amber-600">{version.preparing ? "新版本正在等待测试或本机预检" : "GitHub 有新版本，可更新"}（本地 {version.localCommit} · 最新 {version.remoteCommit}）</p>}
         {!checkingVersion && version?.status === "dirty" && <p className="font-medium text-red-600">服务器有未提交源码改动，暂不能安全同步</p>}
         {!checkingVersion && version?.status === "unavailable" && <p className="text-neutral-400">{version.error || "暂时无法检查 GitHub 最新版本"}</p>}
       </div>
