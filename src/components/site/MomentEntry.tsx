@@ -8,6 +8,7 @@ import { parseMomentImageCrops } from "@/lib/moment-image-crops";
 import { formatDateOnly } from "@/lib/format";
 import { site } from "@/lib/site";
 import { foldedMomentMusic, splitMomentContent } from "@/lib/music";
+import { MomentBodySegment } from "@/components/site/MomentBodySegment";
 import { MusicEmbed } from "@/components/site/MusicEmbed";
 import { MomentLocation } from "@/components/site/MomentLocation";
 import { MomentCommentToggle } from "@/components/site/MomentCommentToggle";
@@ -118,15 +119,9 @@ export function MomentEntry({
       <div className="moment-entry-content">
         {moment.music_placement === "top" && positionedMusic.map((seg, index) => seg.kind === "music" ? <MusicEmbed key={`top-${index}`} spec={seg.value} /> : null)}
         {moment.image_placement === "top" && <MomentImages images={images} imageCrops={parseMomentImageCrops(moment.image_crops, images)} />}
-        {contentSegments.map((seg, index) =>
-          seg.kind === "text" ? (
-            <p key={index} className="whitespace-pre-wrap text-[16px] leading-[1.65] text-foreground">
-              {seg.value}
-            </p>
-          ) : (
-            <MusicEmbed key={index} spec={seg.value} />
-          ),
-        )}
+        {contentSegments.map((segment, index) => (
+          <MomentBodySegment key={index} segment={segment} textClassName="whitespace-pre-wrap text-[16px] leading-[1.65] text-foreground" />
+        ))}
         {moment.music_placement === "bottom" && positionedMusic.map((seg, index) => seg.kind === "music" ? <MusicEmbed key={`bottom-${index}`} spec={seg.value} /> : null)}
         {moment.image_placement !== "top" && <MomentImages images={images} imageCrops={parseMomentImageCrops(moment.image_crops, images)} />}
       </div>

@@ -1,3 +1,5 @@
+import { isDirectVideoSource, parseVideoSpec, type VideoSpec } from "@/lib/video";
+
 /**
  * QQ 音乐 VIP 内嵌：共享解析层。
  *
@@ -101,9 +103,11 @@ export function parseMusicBlock(text: string): MusicSpec[] {
 
 export type MomentSegment =
   | { kind: "text"; value: string }
-  | { kind: "music"; value: MusicSpec };
+  | { kind: "music"; value: MusicSpec }
+  | { kind: "video"; value: VideoSpec }
+  | { kind: "video-file"; value: string };
 
-/** 拆分想法正文中的 `!music qqvip:id:type`。 */
+/** 按正文顺序拆分絮语中的文字、音乐和视频。 */
 export function splitMomentContent(content: string): MomentSegment[] {
   const lines = content.split("\n");
   const segments: MomentSegment[] = [];
@@ -121,6 +125,21 @@ export function splitMomentContent(content: string): MomentSegment[] {
       if (spec) {
         flush();
         segments.push({ kind: "music", value: spec });
+        continue;
+      }
+    }
+    const video = line.trim().match(/^!video(?:\s+|:)\s*(.+)$/i);
+    const input = video?.[1] ?? (/^https?:\/\/\S+$/i.test(line.trim()) ? line.trim() : null);
+    if (input) {
+      const spec = parseVideoSpec(input);
+      if (spec) {
+        flush();
+        segments.push({ kind: "video", value: spec });
+        continue;
+      }
+      if (isDirectVideoSource(input)) {
+        flush();
+        segments.push({ kind: "video-file", value: input });
         continue;
       }
     }

@@ -10,7 +10,7 @@ import {
   type ArticleReferenceSnapshot,
 } from "@/lib/article-reference";
 import { musicContainerHtml, parseMusicBlock, parseMusicSpec } from "@/lib/music";
-import { parseVideoBlock, videoContainerHtml } from "@/lib/video";
+import { isDirectVideoSource, parseVideoBlock, videoContainerHtml } from "@/lib/video";
 import { expandMediaShortcodes } from "@/lib/media-shortcodes";
 
 // 输出端白名单兜底：即使 renderer 层出现回归，也不放行任意标签/属性。
@@ -126,14 +126,9 @@ function renderEmbedShortcode(text: string): string | null {
   }
 
   const raw = match[2].trim();
-  try {
-    const url = new URL(raw, "https://local.invalid");
-    const local = raw.startsWith("/uploads/") && !raw.includes("\\");
-    const remote = /^https?:\/\//i.test(raw) && !url.username && !url.password;
-    if ((local || remote) && /\.(mp4|mov|m4v|webm)$/i.test(url.pathname)) {
-      return `<video src="${escapeHtml(raw)}" controls preload="none" playsinline width="100%"></video>`;
-    }
-  } catch { /* Fall through to the supported provider parser. */ }
+  if (isDirectVideoSource(raw)) {
+    return `<video src="${escapeHtml(raw)}" controls preload="none" playsinline width="100%"></video>`;
+  }
   const spec = parseVideoBlock(raw)[0];
   return spec ? videoContainerHtml(spec) : null;
 }

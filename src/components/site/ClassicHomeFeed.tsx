@@ -8,6 +8,7 @@ import { formatDateOnly } from "@/lib/format";
 import { groupMomentImages, parseMomentImages } from "@/lib/moments";
 import { parsePostTags } from "@/lib/post-tags";
 import { splitMomentContent } from "@/lib/music";
+import { MomentBodySegment } from "@/components/site/MomentBodySegment";
 import { MusicEmbed } from "@/components/site/MusicEmbed";
 import { LightboxOverlay } from "@/components/site/ImageLightbox";
 import { SiteImage } from "@/components/site/SiteImage";
@@ -63,7 +64,7 @@ function MomentCard({ item, authorName, authorAvatar }: { item: Extract<FeedItem
 
   function openMoment(event: React.MouseEvent<HTMLElement>) {
     const target = event.target;
-    if (target instanceof Element && target.closest("a,button,input,textarea,select,.blog-music,.bit-media")) return;
+    if (target instanceof Element && target.closest("a,button,input,textarea,select,.blog-music,.blog-video,video,.bit-media")) return;
     router.push(destination);
   }
 
@@ -90,7 +91,9 @@ function MomentCard({ item, authorName, authorAvatar }: { item: Extract<FeedItem
         {moment.music_placement === "top" && positionedMusic.map((seg, index) => seg.kind === "music" ? <MusicEmbed key={`top-${index}`} spec={seg.value} /> : null)}
       {moment.image_placement === "top" && imageContent}
       <div className="bit-body">
-          {contentSegments.map((segment, index) => segment.kind === "music" ? <MusicEmbed key={index} spec={segment.value} /> : <p key={index}>{segment.value}</p>)}
+          {contentSegments.map((segment, index) => (
+            <MomentBodySegment key={index} segment={segment} />
+          ))}
         </div>
         {moment.music_placement === "bottom" && positionedMusic.map((seg, index) => seg.kind === "music" ? <MusicEmbed key={`bottom-${index}`} spec={seg.value} /> : null)}
       {moment.image_placement !== "top" && imageContent}
