@@ -15,8 +15,6 @@ jobs:
       digest: ${{ steps.package.outputs.digest }}
     permissions:
       contents: read
-    env:
-      NEXT_PUBLIC_SITE_URL: https://yezi.me
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -48,6 +46,8 @@ jobs:
       - name: Coverage baseline
         run: npm run test:coverage
       - name: Production build
+        env:
+          SERVER_ACTION_ALLOWED_ORIGINS: https://yezi.me
         run: npm run build
       - name: Standalone production smoke
         run: npm run test:production
@@ -56,6 +56,7 @@ jobs:
         id: package
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RELEASE_RECIPIENT_CERT != ''
         env:
+          NEXT_PUBLIC_SITE_URL: https://yezi.me
           RELEASE_RECIPIENT_CERT: ${{ vars.RELEASE_RECIPIENT_CERT }}
         run: |
           bash scripts/package-prebuilt.sh
