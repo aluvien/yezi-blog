@@ -421,7 +421,7 @@ pm2 save && pm2 startup         # 开机自启
 
 SG-TEN 使用 GitHub 预构建。main 的 CI 在 Ubuntu 22.04 x86-64 上生成加密的 standalone 发布包。服务器按提交号、签名、SHA-256 和 Node ABI 校验，提前解包并用线上数据库只读预检。端到端测试通过后，CI 为同一包的摘要签发通过凭证，后台随即允许切换。发布准备由短时运行的 `node scripts/prepare-prebuilt.mjs` 完成，网站进程只读取就绪状态。
 
-预构建部署通过环境文件里的 `DEPLOY_PREBUILT_DIR` 启用。该目录应位于站点文档根目录以外、与项目同一文件系统，权限为 0700，存放解密私钥 `recipient.key` 和 Ed25519 验签公钥 `signer.pub`。仓库 Actions 变量 `RELEASE_RECIPIENT_CERT` 保存对应的 RSA 公钥证书，secret `RELEASE_SIGNING_KEY` 保存签名私钥。GitHub 发布的预发行标签为 `runtime-<完整提交号>`。服务器定时执行准备命令，准备失败可重试，日志可通过 `journalctl -u yezi-prebuilt.service` 查看。
+预构建部署通过环境文件里的 `DEPLOY_PREBUILT_DIR` 启用。该目录应位于站点文档根目录以外、与项目同一文件系统，权限为 0700，存放解密私钥 `recipient.key` 和 Ed25519 验签公钥 `signer.pub`。仓库 Actions 变量 `RELEASE_RECIPIENT_CERT` 保存对应的 RSA 公钥证书，secret `RELEASE_SIGNING_KEY` 保存签名私钥。GitHub 发布的预发行标签为 `runtime-<完整提交号>`。CI 发送带签名的通知，systemd 监视目录内的 `notify-built` 与 `notify-passed` 两个文件并启动准备命令。定时检查补偿错过的通知，准备失败可重试，日志可通过 `journalctl -u yezi-prebuilt.service` 查看。
 
 未启用预构建的安装继续使用本机构建。更新在原项目内的临时 `.deploy-work-*` 目录安装依赖、构建并预检，**准备期间旧站继续服务**。通过后才快进 main、短暂停止原 PM2 进程、备份最终数据库、替换原目录的依赖与构建，以 `pm2 restart <原进程名> --update-env` 重启。保留原 PM2 名称、工作目录、启动脚本和数据路径，不创建 release worktree 或切换软链。现有单进程 PM2 在最终切换期间仍有短暂停顿，不能保证零中断。
 
