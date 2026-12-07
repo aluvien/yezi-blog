@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, Globe, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Globe, Leaf, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { AdminNav, adminLocation } from "@/components/admin/AdminNav";
 import { AdminThemeToggle } from "@/components/admin/AdminThemeToggle";
 
@@ -28,19 +28,24 @@ export default function AdminShell({ children, siteName, host, pendingCount }: {
     media.addEventListener("change", resize);
     return () => media.removeEventListener("change", resize);
   }, []);
-  const brand = <Link href="/admin" className="admin-brand" aria-label={siteName} title={siteName} onClick={close}><span>{collapsed ? Array.from(siteName)[0] : siteName}</span></Link>;
+  const brand = (compact: boolean) => (
+    <Link href="/admin" className="admin-brand" aria-label={siteName} title={siteName} onClick={close}>
+      <span className="admin-brand-icon"><Leaf aria-hidden="true" size={20} /></span>
+      {!compact && <span className="admin-brand-name">{siteName}<small>{host}</small></span>}
+    </Link>
+  );
   return <div className={`admin-shell admin-workspace${collapsed ? " is-collapsed" : ""}`}>
     <a className="admin-skip-link" href="#admin-content">跳转到页面内容</a>
     <aside className="admin-sidebar" aria-label="桌面导航">
-      <div className="admin-brand-area">{brand}</div>
+      <div className="admin-brand-area">{brand(collapsed)}</div>
       <AdminNav pendingCount={pendingCount} collapsed={collapsed} />
       <div className="admin-side-footer"><Link href="/" target="_blank" rel="noopener noreferrer" title="访问网站"><ArrowUpRight size={18} /><span className={collapsed ? "sr-only" : ""}>访问网站</span></Link><button type="button" onClick={() => setCollapsed(value => !value)} aria-label={collapsed ? "展开侧栏" : "收起侧栏"}>{collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button></div>
     </aside>
     <div ref={scroll} className="admin-workspace-scroll">
       <header className="admin-topbar">
         <button ref={trigger} type="button" className="admin-drawer-trigger" aria-label="打开后台菜单" aria-expanded={open} aria-controls="admin-mobile-drawer" onClick={event => { setKeyboardNavigation(event.detail === 0); dialog.current?.showModal(); drawerClose.current?.focus({ preventScroll: true }); setOpen(true); }}><Menu size={22} /></button>
-        <div className="admin-breadcrumb"><span>{location.group}</span><span aria-hidden="true">/</span><strong>{location.label}</strong></div>
-        <div className="admin-topbar-actions"><Link href="/" target="_blank" rel="noopener noreferrer" className="admin-domain-chip" aria-label="访问网站" title={`访问网站 ${host}`}><Globe size={20} strokeWidth={1.6} aria-hidden="true" /></Link><AdminThemeToggle /><span className="admin-avatar" aria-label="管理员">Y</span></div>
+        <div className="admin-breadcrumb"><span>{location.group}</span><ChevronRight aria-hidden="true" size={13} /><strong>{location.label}</strong></div>
+        <div className="admin-topbar-actions"><Link href="/" target="_blank" rel="noopener noreferrer" className="admin-domain-chip" aria-label="访问网站" title={`访问网站 ${host}`}><Globe size={20} strokeWidth={1.6} aria-hidden="true" /></Link><AdminThemeToggle /><span className="admin-avatar" aria-label="管理员">{Array.from(siteName)[0]?.toUpperCase()}</span></div>
       </header>
       <main id="admin-content" tabIndex={-1} className="admin-main">{children}</main>
     </div>
@@ -53,7 +58,7 @@ export default function AdminShell({ children, siteName, host, pendingCount }: {
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }} onClick={event => { if (event.target === event.currentTarget) close(); }} onClose={() => { setOpen(false); trigger.current?.focus(); }}>
       <div className="admin-mobile-drawer-inner">
-        <div className="admin-drawer-heading"><Link href="/admin" className="admin-brand" onClick={close}><span>{siteName}</span></Link><button ref={drawerClose} type="button" onClick={close} aria-label="关闭后台菜单"><X size={22} /></button></div>
+        <div className="admin-drawer-heading">{brand(false)}<button ref={drawerClose} type="button" onClick={close} aria-label="关闭后台菜单"><X size={22} /></button></div>
         <AdminNav pendingCount={pendingCount} onNavigate={close} />
         <Link href="/" className="admin-drawer-visit" target="_blank" rel="noopener noreferrer" onClick={close}>访问网站 <ArrowUpRight size={16} /></Link>
       </div>

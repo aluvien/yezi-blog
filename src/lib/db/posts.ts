@@ -186,6 +186,12 @@ export function listRecentPosts(limit = 5): Post[] {
   return listAllPosts({ limit: safeLimit });
 }
 
+export function listRecentlyEditedPosts(): Pick<Post, "id" | "title" | "category" | "status" | "updated_at">[] {
+  return db.prepare(
+    "SELECT id, title, category, status, updated_at FROM posts ORDER BY updated_at DESC, id DESC LIMIT 4",
+  ).all() as Pick<Post, "id" | "title" | "category" | "status" | "updated_at">[];
+}
+
 export function getPost(id: number): Post | undefined {
   return db.prepare("SELECT * FROM posts WHERE id = ?").get(id) as Post | undefined;
 }

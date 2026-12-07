@@ -152,7 +152,7 @@ test("admin dark surfaces stay consistent across public palettes and appearance 
     };
   });
   const original = await colors();
-  expect(original.shell).toBe(original.topbar);
+  expect(original.topbar).toBe(original.card);
   expect(original.card).not.toBe(original.shell);
   expect(original.field).toBe(original.shell);
   for (const palette of ["ocean", "indigo", "forest", "amber", "default"]) {

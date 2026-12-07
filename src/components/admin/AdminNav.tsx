@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, FileText, Home, MessageCircle, Music2, Palette, Paperclip, Settings, ShieldCheck, Tags, UserRound, type LucideIcon } from "lucide-react";
+import { BookOpen, Feather, FileText, LayoutDashboard, MessageCircle, Music2, Palette, Paperclip, Settings, ShieldCheck, Tags, UserRound, type LucideIcon } from "lucide-react";
 
 type AdminNavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean; pending?: boolean; match?: string[] };
 
 export const ADMIN_NAV: Array<{ group: string; items: AdminNavItem[] }> = [
-  { group: "工作台", items: [{ href: "/admin", label: "后台概览", icon: Home, exact: true }] },
+  { group: "工作台", items: [{ href: "/admin", label: "后台概览", icon: LayoutDashboard, exact: true }] },
   { group: "内容", items: [
     { href: "/admin/posts", label: "文章", icon: FileText },
-    { href: "/admin/moments", label: "絮语", icon: MessageCircle },
+    { href: "/admin/moments", label: "絮语", icon: Feather },
     { href: "/admin/life", label: "小记", icon: BookOpen, match: ["/admin/life", "/admin/works", "/admin/references"] },
     { href: "/admin/categories", label: "分类与标签", icon: Tags },
     { href: "/admin/attachments", label: "附件管理", icon: Paperclip },
@@ -42,7 +42,7 @@ export function AdminNav({ pendingCount = 0, collapsed = false, onNavigate }: { 
   const pathname = usePathname();
   return <nav className="admin-side-nav" aria-label="后台导航">
     {ADMIN_NAV.map(group => <div className="admin-side-group" key={group.group}>
-      <p className={collapsed ? "sr-only" : "admin-side-group-title"}>{group.group}</p>
+      <p className={collapsed || group.group === "工作台" ? "sr-only" : "admin-side-group-title"}>{group.group}</p>
       {group.items.map(({ icon: Icon, ...item }) => {
         const active = isActive(pathname, item);
         return <Link key={item.href} href={item.href} title={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined} onClick={onNavigate} className={`admin-side-link${active ? " is-active" : ""}`}>

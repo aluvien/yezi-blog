@@ -73,11 +73,26 @@ test.describe.serial("core editorial smoke flows", () => {
     await expect(page).toHaveURL(/\/admin\/posts$/);
     await expect(page.getByLabel(`编辑文章：${title}`)).toBeVisible();
 
+    const filters = page.getByRole("navigation", { name: "筛选文章" });
+    await filters.getByRole("link", { name: "已发布", exact: true }).click();
+    await expect(page.getByLabel(`编辑文章：${title}`)).toHaveCount(0);
+    const drafts = filters.getByRole("link", { name: "草稿", exact: true });
+    await drafts.click();
+    await expect(drafts).toHaveAttribute("aria-current", "true");
+    const search = page.getByRole("searchbox", { name: "搜索文章" });
+    await search.fill("找不到这篇文章");
+    await search.press("Enter");
+    await expect(page.getByText("没有符合条件的文章")).toBeVisible();
+    await search.fill(title);
+    await search.press("Enter");
+    await expect(page.getByLabel(`编辑文章：${title}`)).toBeVisible();
+
     await page.getByLabel(`编辑文章：${title}`).click();
     await page.getByLabel("发布状态").selectOption("published");
     await page.getByRole("button", { name: "保存修改" }).click();
     await expect(page).toHaveURL(/\/admin\/posts$/);
-    await expect(page.getByText("已发布", { exact: true })).toBeVisible();
+    const updatedRow = page.locator(".admin-post-row").filter({ has: page.getByLabel(`编辑文章：${title}`) });
+    await expect(updatedRow.getByText("已发布", { exact: true })).toBeVisible();
 
     await page.goto(`/posts/${slug}`);
     await expect(page.getByText(initialContent)).toBeVisible();
@@ -146,7 +161,8 @@ test.describe.serial("core editorial smoke flows", () => {
     await page.goto("/admin/posts");
     page.once("dialog", (dialog) => dialog.accept());
     const postCard = page.locator("li").filter({ has: page.getByLabel(`编辑文章：${title}`) });
-    await postCard.getByRole("button", { name: "删除" }).click();
+    await postCard.getByLabel(`更多操作：${title}`).click();
+    await postCard.getByRole("button", { name: "删除", exact: true }).click();
     await expect(page.getByLabel(`编辑文章：${title}`)).toHaveCount(0);
     await page.goto(`/posts/${slug}`);
     await expect(page.getByText("404")).toBeVisible();
