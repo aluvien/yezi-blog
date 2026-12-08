@@ -65,7 +65,9 @@ curl -fsSL https://raw.githubusercontent.com/aluvien/yezi-blog/main/scripts/inst
 
 **宝塔、aaPanel**。先在软件商店安装 Nginx 和 Node.js 版本管理器。下载[最新版发布](https://github.com/aluvien/yezi-blog/releases/latest)中的 `yezi-native-panel.zip`，通过「第三方应用 → 导入插件」上传。在「叶子博客原生安装器」填写域名，点击安装。1Panel 暂未适配。
 
-**网页向导**。安装完成后打开 `/admin/setup`，用终端或面板显示的初始密码登录。可以新建站点，也可以上传本地完整备份或从 WebDAV 恢复。新装站点后续可在后台「同步 GitHub」，使用通过检查的原生发布包更新。见[完整安装和恢复步骤](docs/one-command-install.md)。
+**DNS 或证书失败**。面板显示原因和处理提示。DNS 修好后点「重新检查 DNS」，证书问题修好后点「重试证书」。已安装的博客继续运行，发布包、初始密码和安装进度会保留。无面板时使用原命令继续。
+
+**网页向导**。启用自动 HTTPS 时，证书和站点 HTTPS 检查通过后，安装器才开放 `/admin/setup` 并提供初始密码。登录后可以新建站点、上传本地完整备份，或从 WebDAV 恢复。新装站点可在后台「同步 GitHub」，使用通过检查的原生发布包更新。[完整安装和恢复步骤](docs/one-command-install.md)
 
 ## 本地开发
 

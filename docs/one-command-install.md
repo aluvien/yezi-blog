@@ -20,11 +20,20 @@ root 用户可去掉 `sudo`。去掉 `--yes` 可先查看安装计划并确认�
 2. 在 GitHub 的[最新版发布](https://github.com/aluvien/yezi-blog/releases/latest)下载 `yezi-native-panel.zip`。
 3. 在面板的软件商店打开「第三方应用 → 导入插件」。aaPanel 英文界面在 **App Store → Third-party Applications → Import Plugins**。上传 ZIP 并确认导入。
 4. 打开「叶子博客原生安装器」，填写域名，点击「开始安装」。端口默认 3030。已解析域名并同意 Let’s Encrypt 条款时，可勾选自动 HTTPS。
-5. 插件显示安装成功后，点击「查看初始密码」和「打开网页向导」。面板的 Node 项目列表中可管理 `yezi-blog`。
+5. 启用自动 HTTPS 时，证书和站点 HTTPS 检查都通过后，插件会显示「查看初始密码」和「打开网页向导」。在面板的 Node 项目列表中可管理 `yezi-blog`。
 
 在安装器选用 HTTP 时，应先用面板配置 HTTPS，再通过公网登录。将博客 `.env.local` 中的 `NEXT_PUBLIC_SITE_URL` 改为 HTTPS 地址，设置 `SESSION_COOKIE_SECURE=true` 和 `DEPLOY_DIRECT_HTTP=false`，然后在面板重启 PM2 项目。后台「站点设置」若已有网站地址，也应更新到 HTTPS。自动 HTTPS 由 Certbot 续期，使用面板接管证书时应停用对应的 Certbot 续期配置。
 
 面板组件缺失或导入功能不可用时，可用该面板的终端执行同一条命令。安装器会识别宝塔或 aaPanel 并复用面板 Nginx。没有对外可用的域名时可以省略 `--https --accept-acme-terms`，待 HTTPS 配置完成后再通过公网登录。
+
+## DNS 或 HTTPS 安装暂停
+
+| 面板状态 | 如何继续 |
+| --- | --- |
+| 等待域名解析 | 检查域名拼写和 A／AAAA 记录，等 DNS 生效后点击「重新检查 DNS」。 |
+| 博客已启动，等待 HTTPS | 按面板提示处理后点击「重试证书」。常见原因包括 DNS 指向错误、公网 80 端口不可达、代理拦截验证文件、CAA 配置、签发限额和 HTTPS 检查失败。 |
+
+开启自动 HTTPS 后，等待证书期间，安装器的 HTTP 站点仅接受证书验证请求，后台登录和初始化向导也保持关闭。已完成的安装步骤会写入安装记录，重试时保留发布包、数据、开机启动配置和初始密码。需要查看 Certbot 原始错误时，打开面板文件管理中的 `/var/lib/yezi-panel-installer/install.log`。无面板安装会在终端显示原因，修好后使用原命令继续。[Let’s Encrypt HTTP-01 验证说明](https://letsencrypt.org/docs/challenge-types/#http-01-challenge)
 
 ## 网页初始化或恢复备份
 

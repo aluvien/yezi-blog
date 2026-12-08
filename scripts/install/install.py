@@ -27,16 +27,26 @@ REPOSITORY = 'https://github.com/aluvien/yezi-blog.git'
 NODE_VERSION = 'v22.23.3'
 PM2_VERSION = '7.0.4'
 PANEL = Path('/www/server/panel')
+LINUX_NGINX_CONFIG = Path('/etc/nginx/conf.d/yezi-blog.conf')
+ACME_ROOT = Path('/var/lib/yezi-acme')
 RECEIPT = '.yezi-install.json'
 ECOSYSTEM = 'ecosystem.install.config.cjs'
 APP_NAME = 'yezi-blog'
 GITHUB_RELEASES = 'https://github.com/aluvien/yezi-blog/releases/download'
 LATEST_RELEASE = 'https://api.github.com/repos/aluvien/yezi-blog/releases/latest'
 SETUP_MARKER = '.yezi-setup-pending'
+HTTPS_MARKER = '.yezi-https-pending'
+HTTPS_WAIT_REASONS = Path(__file__).with_name('panel-plugin') / 'https-wait.json'
 
 
 class InstallError(Exception):
     pass
+
+
+class HttpsWait(InstallError):
+    def __init__(self, exit_code):
+        self.exit_code = exit_code
+        super().__init__(json.loads(HTTPS_WAIT_REASONS.read_text(encoding='utf-8'))[str(exit_code)]['reason'])
 
 
 def run(args, *, cwd=None, env=None, capture=False, input=None, timeout=1800):
@@ -146,7 +156,7 @@ def ecosystem(name, root, node_dir, port):
     return 'module.exports = { apps: [{\n' + ''.join(f'  {k}: {json.dumps(v)},\n' for k, v in fields.items()) + '}] };\n'
 
 
-def nginx_config(domain, port, acme, certificate=False):
+def nginx_config(domain, port, acme, certificate=False, *, wait_https=False):
     proxy = f'''    client_max_body_size 1024m;
     location / {{
         proxy_pass http://127.0.0.1:{port};
@@ -169,7 +179,7 @@ server {{
     location ^~ /.well-known/acme-challenge/ {{ root {acme}; }}
 '''
     if not certificate:
-        return http + proxy + '}\n'
+        return http + ('    location / { return 503; }\n' if wait_https else proxy) + '}\n'
     return http + f'''    location / {{ return 301 https://{domain}$request_uri; }}
 }}
 server {{
@@ -179,6 +189,117 @@ server {{
     ssl_certificate_key /etc/letsencrypt/live/{domain}/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
 ''' + proxy + '}\n'
+
+
+def apply_nginx_config(nginx, conf, content, *, start=False, verify=None):
+    previous = conf.read_text() if conf.exists() else None
+    atomic_write(conf, content, 0o644)
+    reloading = False
+    try:
+        run([nginx, '-t'])
+        if start:
+            run(['systemctl', 'enable', '--now', 'nginx'])
+        reloading = True
+        run([nginx, '-s', 'reload'])
+        if verify is not None:
+            verify()
+    except (InstallError, OSError, subprocess.TimeoutExpired):
+        if previous is None:
+            conf.unlink()
+        else:
+            atomic_write(conf, previous, 0o644)
+        if reloading:
+            try:
+                run([nginx, '-s', 'reload'])
+            except (InstallError, OSError, subprocess.TimeoutExpired) as rollback_error:
+                print('恢复 Nginx 配置后重载失败：' + str(rollback_error), file=sys.stderr, flush=True)
+        raise
+
+
+def check_domain_dns(domain):
+    try:
+        socket.getaddrinfo(domain, 80, type=socket.SOCK_STREAM)
+    except socket.gaierror as error:
+        raise HttpsWait(20) from error
+
+
+def certbot_wait_code(output):
+    output = output.lower()
+    # ACME problem types take precedence over surrounding Certbot diagnostics.
+    if re.search(r'ratelimited|rate limit|too many (?:certificates|requests|failed authorizations)|retry after', output):
+        return 24
+    if re.search(r'type:\s*caa\b|error:.*:caa\b|caa record|looking up caa', output):
+        return 25
+    if re.search(r'type:\s*dns\b|error:.*:dns\b|nxdomain|no valid (?:a|aaaa|ip addresses)|looking up (?:a|aaaa)\b', output):
+        return 21
+    if re.search(r'type:\s*connection\b|error:.*:connection\b|timeout during connect|connection refused', output):
+        return 22
+    if re.search(r'type:\s*unauthorized\b|error:.*:unauthorized\b|invalid response from|incorrect validation certificate', output):
+        return 23
+    if re.search(r'acme-v02.*(?:getaddrinfo|name resolution)|connectionerror|readtimeout|temporary failure in name resolution', output):
+        return 28
+    return 27
+
+
+def request_certificate(domain, acme, env):
+    try:
+        result = subprocess.run(
+            ['certbot', 'certonly', '--webroot', '-w', str(acme), '-d', domain, '--cert-name', domain,
+             '--non-interactive', '--agree-tos', '--register-unsafely-without-email', '--keep-until-expiring'],
+            env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', timeout=180,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise HttpsWait(28) from error
+    except OSError as error:
+        print('无法运行 Certbot：' + str(error), file=sys.stderr, flush=True)
+        raise HttpsWait(27) from error
+    # Keep original Certbot details in the terminal/private panel log. The
+    # panel only receives an allowlisted explanation identified by the exit code.
+    if result.stdout:
+        print(result.stdout, end='', flush=True)
+    if result.returncode:
+        raise HttpsWait(certbot_wait_code(result.stdout))
+
+
+def verify_site_proxy(root, domain, https):
+    scheme = 'https' if https else 'http'
+    commit = run(['git', '-C', root, 'rev-parse', 'HEAD'], capture=True)
+    # Reload is asynchronous. Old Nginx workers may briefly still serve the
+    # waiting vhost before the new listener and certificate are active.
+    for attempt in range(5):
+        if attempt:
+            time.sleep(1)
+        response = subprocess.run(
+            ['curl', '-q', '--fail', '--silent', '--show-error', '--noproxy', '*', '--max-time', '4', '--resolve',
+             f'{domain}:{443 if https else 80}:127.0.0.1', f'{scheme}://{domain}/api/health/deploy'],
+            text=True, stdout=subprocess.PIPE, timeout=6,
+        )
+        if response.returncode:
+            continue
+        try:
+            report = json.loads(response.stdout)
+        except ValueError:
+            continue
+        if isinstance(report, dict) and report.get('status') == 'ok' and report.get('commit') == commit:
+            return
+    raise InstallError('网站反向代理、证书或运行版本校验失败，请检查 Nginx 配置')
+
+
+def enable_https(root, domain, port, acme, nginx, conf, env):
+    try:
+        check_domain_dns(domain)
+    except HttpsWait as error:
+        raise HttpsWait(21) from error
+    request_certificate(domain, acme, env)
+    try:
+        hook = Path('/etc/letsencrypt/renewal-hooks/deploy/yezi-nginx.sh')
+        atomic_write(hook, f'#!/bin/sh\n{nginx} -t && {nginx} -s reload\n', 0o700)
+        run(['systemctl', 'enable', '--now', 'certbot.timer'])
+        apply_nginx_config(nginx, conf, nginx_config(domain, port, acme, True),
+                           verify=lambda: verify_site_proxy(root, domain, True))
+    except (InstallError, OSError, subprocess.TimeoutExpired) as error:
+        print('HTTPS 校验失败：' + str(error), file=sys.stderr, flush=True)
+        raise HttpsWait(26) from error
 
 
 def check_nginx_domain(binary, domain, allowed_file=None):
@@ -382,6 +503,15 @@ def preflight_os():
         raise InstallError('需要 systemd 以配置开机启动')
 
 
+def check_install_resources(root, from_source):
+    if shutil.disk_usage(parent_existing(root)).free < 6 * 1024**3:
+        raise InstallError('可用硬盘不足 6 GiB，请先释放空间')
+    memory = dict(re.findall(r'^(MemTotal|SwapTotal):\s+(\d+)', Path('/proc/meminfo').read_text(), re.M))
+    required_mib = 2048 if from_source else 1024
+    if sum(map(int, memory.values())) < required_mib * 1024:
+        raise InstallError(f'内存与 swap 合计需要至少 {required_mib} MiB')
+
+
 def prompt(question, default=''):
     try:
         with open('/dev/tty', 'r+') as tty:
@@ -450,7 +580,7 @@ def install(args):
         if not Path('/www/server/nginx/sbin/nginx').is_file():
             raise InstallError('请先在宝塔/aaPanel 软件商店安装 Nginx，再执行同一命令')
     nginx = '/www/server/nginx/sbin/nginx' if panel else '/usr/sbin/nginx'
-    conf = Path(f'/www/server/panel/vhost/nginx/node_yezi-blog.conf' if panel else '/etc/nginx/conf.d/yezi-blog.conf')
+    conf = PANEL / 'vhost/nginx/node_yezi-blog.conf' if panel else LINUX_NGINX_CONFIG
     if conf.exists() and not state:
         raise InstallError('已有网站配置文件，安装器不会覆盖：' + str(conf))
     check_nginx_domain(nginx, domain, conf if state else None)
@@ -460,25 +590,32 @@ def install(args):
             raise InstallError('已有 PM2 开机服务使用其他 Node/PM2_HOME，请先统一运行环境')
         if apps and panel and Path('/usr/bin/node').resolve() != node_dir / 'bin/node':
             raise InstallError('已有 PM2 应用与所选面板默认 Node 不一致，请先统一运行环境')
-    if shutil.disk_usage(parent_existing(root)).free < 6 * 1024**3 and not (state and state.get('complete')):
-        raise InstallError('可用硬盘不足 6 GiB，请先释放空间')
-    memory = dict(re.findall(r'^(MemTotal|SwapTotal):\s+(\d+)', Path('/proc/meminfo').read_text(), re.M))
-    required_memory_kib = (2048 if from_source else 1024) * 1024
-    if sum(map(int, memory.values())) < required_memory_kib:
-        raise InstallError(f'内存与 swap 合计需要至少 {required_memory_kib // 1024} MiB')
+    runtime_prepared = state and (state.get('complete') or any(
+        name in state['steps'] for name in ('构建博客', '下载并校验博客发布包')
+    ))
+    if not runtime_prepared:
+        check_install_resources(root, from_source)
+    https_marker = root / HTTPS_MARKER
     if state and state.get('complete'):
         health(args.port, '/api/health/deploy', attempts=3)
+        if args.https and https_marker.is_file():
+            # A process may have stopped after committing the receipt and
+            # before opening the administrator endpoints.
+            try:
+                verify_site_proxy(root, domain, True)
+            except (InstallError, OSError, subprocess.TimeoutExpired) as error:
+                print('HTTPS 校验失败：' + str(error), file=sys.stderr, flush=True)
+                raise HttpsWait(26) from error
+            https_marker.unlink(missing_ok=True)
         scheme = 'https' if args.https else 'http'
         print(f'已安装且博客服务正常：{scheme}://{domain}/admin。版本更新请使用后台「同步 GitHub」。')
         if (root / SETUP_MARKER).is_file():
             print(f'首次初始化：{scheme}://{domain}/admin/setup')
             show_login_password(root)
         return
-    if args.https:
-        try:
-            socket.getaddrinfo(domain, 80)
-        except socket.gaierror:
-            raise InstallError('域名尚未解析，无法申请 HTTPS 证书；请先设置 DNS 后重试')
+    if args.https and (not state or args.check):
+        print('\n[安装] DNS 检查', flush=True)
+        check_domain_dns(domain)
     method = '本机安装依赖并构建博客' if from_source else '下载并验证 GitHub 原生预构建包'
     print(f'安装计划：{"宝塔/aaPanel" if panel else "普通 Linux"}，Node {node_dir.name}，PM2 /root/.pm2\n'
           f'博客：{root} → 127.0.0.1:{args.port}，HTTPS：{args.https}\n'
@@ -519,6 +656,10 @@ def install(args):
                 root.rmdir()  # Only an empty directory passed preflight.
             checkout.rename(root)
         atomic_write(root / '.git/info/exclude', (root / '.git/info/exclude').read_text() + '\n' + RECEIPT + '\n' + ECOSYSTEM + '\n')
+    if args.https:
+        # Panel registration can briefly generate its own HTTP vhost. The
+        # application also keeps admin endpoints closed until TLS is verified.
+        atomic_write(https_marker, 'pending\n')
     def step(name, task, always=False):
         if always or name not in state['steps']:
             print(f'\n[安装] {name}', flush=True)
@@ -566,38 +707,14 @@ def install(args):
         commit = run(['git', '-C', root, 'rev-parse', 'HEAD'], capture=True)
         atomic_write(root / 'data/deploy-commit', commit + '\n')
     step('启动服务', start, always=True)
-    acme = Path('/var/lib/yezi-acme')
     def proxy():
-        acme.mkdir(mode=0o755, parents=True, exist_ok=True)
-        previous = conf.read_text() if conf.exists() else None
-        atomic_write(conf, nginx_config(domain, args.port, acme), 0o644)
-        try:
-            run([nginx, '-t'])
-        except Exception:
-            if previous is None:
-                conf.unlink()
-            else:
-                atomic_write(conf, previous, 0o644)
-            raise
-        run(['systemctl', 'enable', '--now', 'nginx'])
-        run([nginx, '-s', 'reload'])
-    step('域名反向代理', proxy)
-    def certificate():
-        run(['certbot', 'certonly', '--webroot', '-w', acme, '-d', domain, '--cert-name', domain,
-             '--non-interactive', '--agree-tos', '--register-unsafely-without-email', '--keep-until-expiring'])
-        previous = conf.read_text()
-        atomic_write(conf, nginx_config(domain, args.port, acme, True), 0o644)
-        try:
-            run([nginx, '-t'])
-        except Exception:
-            atomic_write(conf, previous, 0o644)
-            raise
-        run([nginx, '-s', 'reload'])
-        hook = Path('/etc/letsencrypt/renewal-hooks/deploy/yezi-nginx.sh')
-        atomic_write(hook, f'#!/bin/sh\n{nginx} -t && {nginx} -s reload\n', 0o700)
-        run(['systemctl', 'enable', '--now', 'certbot.timer'])
-    if args.https:
-        step('HTTPS 证书', certificate)
+        ACME_ROOT.mkdir(mode=0o755, parents=True, exist_ok=True)
+        pending_config = nginx_config(domain, args.port, ACME_ROOT, wait_https=args.https)
+        if '域名反向代理' in state['steps'] and conf.is_file() and conf.read_text() == pending_config:
+            return
+        apply_nginx_config(nginx, conf, pending_config, start=True)
+    # Refresh an old/incomplete install's HTTP vhost before any ACME attempt.
+    step('域名反向代理', proxy, always=args.https)
     def startup():
         run([node_dir / 'bin/pm2', 'save'], env=env)
         # PM2's root unit may manage other projects too. Never replace an existing unit.
@@ -611,20 +728,15 @@ def install(args):
     health(args.port, '/api/health/deploy')
     if panel and not all(panel_call('status', {}).values()):
         raise InstallError('服务已运行，但面板状态校验未通过，请检查面板 PM2 版本')
-    # Verify reverse proxy routing locally, independent of whether DNS has propagated.
+    if args.https:
+        step('HTTPS 证书', lambda: enable_https(root, domain, args.port, ACME_ROOT, nginx, conf, env), always=True)
+    else:
+        verify_site_proxy(root, domain, False)
     scheme = 'https' if args.https else 'http'
-    response = run(['curl', '--fail', '--silent', '--show-error', '--noproxy', '*', '--max-time', '15', '--resolve',
-         f'{domain}:{443 if args.https else 80}:127.0.0.1', f'{scheme}://{domain}/api/health/deploy'], capture=True)
-    commit = run(['git', '-C', root, 'rev-parse', 'HEAD'], capture=True)
-    try:
-        report = json.loads(response)
-        healthy = report.get('status') == 'ok' and report.get('commit') == commit
-    except ValueError:
-        healthy = False
-    if not healthy:
-        raise InstallError('域名反向代理返回的版本与本次安装不一致，请检查域名映射')
     state['complete'] = True
     atomic_write(root / RECEIPT, json.dumps(state))
+    if args.https:
+        https_marker.unlink(missing_ok=True)
     print(f'\n安装完成：{scheme}://{domain}/admin/setup\n登录后选择创建站点或恢复备份。\n初始管理员密码在 {root}/.env.local 的 ADMIN_PASSWORD。\n面板项目：yezi-blog（含 QQ 音乐）。')
     show_login_password(root)
     if not args.https:
@@ -646,6 +758,9 @@ def main():
 if __name__ == '__main__':
     try:
         main()
+    except HttpsWait as error:
+        print('\n安装暂停：' + str(error), file=sys.stderr, flush=True)
+        sys.exit(error.exit_code)
     except (InstallError, subprocess.TimeoutExpired) as error:
         print('\n安装未完成：' + str(error), file=sys.stderr)
         sys.exit(1)

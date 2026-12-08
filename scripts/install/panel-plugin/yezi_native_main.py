@@ -15,7 +15,7 @@ PLUGIN = Path(__file__).resolve().parent
 STATE = Path('/var/lib/yezi-panel-installer')
 SESSION_KEY = 'yezi_native_installer_nonce'
 PHASES = {
-    '系统组件', 'Node', 'PM2', '面板默认 Node', '网站配置', '下载并校验博客发布包',
+    'DNS 检查', '系统组件', 'Node', 'PM2', '面板默认 Node', '网站配置', '下载并校验博客发布包',
     '启动服务', '域名反向代理', 'HTTPS 证书', '开机启动',
 }
 
@@ -86,6 +86,8 @@ def initial_password(spec):
         record.get(key) != value for key, value in spec.items()
     ):
         raise ValueError('安装记录与当前任务不符')
+    if (root / '.yezi-https-pending').exists():
+        raise ValueError('HTTPS 检查通过后可查看初始密码')
     if not (root / '.yezi-setup-pending').is_file():
         raise ValueError('站点已完成初始化，请使用已保存的后台密码')
     for line in config.read_text().splitlines():
@@ -200,7 +202,9 @@ def run_installer(lock_fd, spec):
             code = subprocess.run(args, env=env, stdin=subprocess.DEVNULL).returncode
         except OSError:
             code = 1
-        write_state({'status': 'complete' if code == 0 else 'failed', 'spec': spec})
+        reasons = json.loads((PLUGIN / 'https-wait.json').read_text(encoding='utf-8'))
+        outcome = reasons.get(str(code), {'status': 'complete' if code == 0 else 'failed'})
+        write_state({**outcome, 'spec': spec})
 
 
 if __name__ == '__main__':

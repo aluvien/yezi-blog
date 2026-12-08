@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { productionContentSecurityPolicy } from "@/lib/csp";
 import { isCloudRestoreActive } from "@/lib/cloud-restore-guard";
 import { isDeploymentWriteHoldActive } from "@/lib/deploy-write-guard";
+import { hasPendingInstallHttps, INSTALL_HTTPS_PENDING_MESSAGE } from "@/lib/first-run-setup";
 
 type ProxySecurityContext = {
   nonce?: string;
@@ -40,6 +41,15 @@ function nextResponse(security: ProxySecurityContext): NextResponse {
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const security = createSecurityContext(request);
+  const adminRoute = pathname === "/admin" || pathname.startsWith("/admin/")
+    || pathname === "/api/admin" || pathname.startsWith("/api/admin/");
+  if (adminRoute && hasPendingInstallHttps()) {
+    const headers = { "cache-control": "no-store" };
+    const response = pathname.startsWith("/api/")
+      ? NextResponse.json({ error: INSTALL_HTTPS_PENDING_MESSAGE }, { status: 503, headers })
+      : new NextResponse(INSTALL_HTTPS_PENDING_MESSAGE, { status: 503, headers });
+    return applySecurityHeaders(response, security);
+  }
   if (
     process.env.NODE_ENV === "production"
     && process.env.TRUST_PROXY !== "true"
@@ -65,11 +75,7 @@ export function proxy(request: NextRequest) {
   // held too: an expired session check is allowed to delete its DB record.
   // QQ metadata GETs can populate the persistent metadata cache on a miss.
   const methodCanWrite = !["GET", "HEAD", "OPTIONS"].includes(request.method);
-  const routeMayWriteOnGet = pathname === "/api/music/qq"
-    || pathname === "/admin"
-    || pathname.startsWith("/admin/")
-    || pathname === "/api/admin"
-    || pathname.startsWith("/api/admin/");
+  const routeMayWriteOnGet = pathname === "/api/music/qq" || adminRoute;
   if (isDeploymentWriteHoldActive() && (methodCanWrite || routeMayWriteOnGet)) {
     const response = pathname.startsWith("/api/")
       ? NextResponse.json({ error: "正在完成安全部署，请稍后重试" }, { status: 503, headers: { "cache-control": "no-store" } })

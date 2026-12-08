@@ -4,10 +4,22 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 const marker = path.join(os.tmpdir(), "yezi-blog-playwright", ".yezi-setup-pending");
+const httpsMarker = path.join(path.dirname(marker), ".yezi-https-pending");
 
 test("the first login offers setup and prevents unauthenticated or repeated writes", async ({ page, request }) => {
   fs.writeFileSync(marker, "pending\n");
+  fs.writeFileSync(httpsMarker, "pending\n");
   try {
+    const held = await request.get("/admin/setup");
+    expect(held.status()).toBe(503);
+    expect(await held.text()).toContain("等待 HTTPS");
+    expect((await request.post("/api/admin/login", { data: { password: "e2e-test-password" } })).status()).toBe(503);
+    expect((await request.post("/api/admin/setup", { data: { name: "Waiting" } })).status()).toBe(503);
+    expect((await request.post("/api/admin/v1/backups/restore-upload", {
+      headers: { "content-type": "application/gzip" }, data: Buffer.from("fixture"),
+    })).status()).toBe(503);
+    expect((await request.get("/api/health/deploy")).status()).toBe(200);
+    fs.unlinkSync(httpsMarker);
     expect((await request.post("/api/admin/setup", { data: { name: "Unauthorized" } })).status()).toBe(401);
     await page.goto("/admin/setup");
     await expect(page).toHaveURL(/\/admin\/login/);
@@ -35,6 +47,7 @@ test("the first login offers setup and prevents unauthenticated or repeated writ
     const settingsResponse = await page.request.get("/api/admin/v1/settings");
     expect((await settingsResponse.json()).data.site_name).toBe("首次安装测试");
   } finally {
+    fs.rmSync(httpsMarker, { force: true });
     fs.rmSync(marker, { force: true });
     await page.request.patch("/api/admin/v1/settings", { data: { site_name: "Yezi's Blog" } });
   }

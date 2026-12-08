@@ -60,5 +60,6 @@ next-env.d.ts
 # Installer journals and Python test caches
 /.yezi-install.json
 /.yezi-setup-pending
+/.yezi-https-pending
 /ecosystem.install.config.cjs
 __pycache__/
