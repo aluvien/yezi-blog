@@ -119,7 +119,7 @@ test("local backup manager counts files, downloads history and confirms deletion
   const before = (await (await page.request.get("/api/admin/v1/backups/files")).json()).data;
   await page.goto("/admin/settings/backups");
   const panel = page.getByRole("region", { name: "数据备份" });
-  await expect(panel.getByText(`共 ${before.count} 份`, { exact: false })).toBeVisible();
+  await expect(panel.getByText(new RegExp(`^共 ${before.count} 份 · 占用 `))).toBeVisible();
   await expect(panel.getByRole("heading", { name: "服务器本地备份" })).toBeVisible();
   const downloading = page.waitForEvent("download");
   await panel.getByRole("link", { name: `下载本地备份 ${names[0]}`, exact: true }).click();
@@ -135,7 +135,7 @@ test("local backup manager counts files, downloads history and confirms deletion
   page.once("dialog", dialog => dialog.accept());
   await remove.click();
   await expect(remove).toHaveCount(0);
-  await expect(panel.getByText(`共 ${before.count - 1} 份`, { exact: false })).toBeVisible();
+  await expect(panel.getByText(new RegExp(`^共 ${before.count - 1} 份 · 占用 `))).toBeVisible();
   const latest = await panel.getByRole("link", { name: "下载最近备份", exact: true }).getAttribute("href");
   expect(latest).toContain(names[0]);
   expect((await page.request.get(latest!)).status()).toBe(200);
