@@ -163,22 +163,24 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
-          bash scripts/package-native.sh "${RUNNER_TEMP}/native"
-          tar -tzf "${RUNNER_TEMP}/native/yezi-blog-linux-${{ matrix.arch }}.tar.gz" > "${RUNNER_TEMP}/native-files.txt"
+          bash scripts/package-native.sh ".native-artifacts"
+          archive="$PWD/.native-artifacts/yezi-blog-linux-${{ matrix.arch }}.tar.gz"
+          tar -tzf "$archive" > "${RUNNER_TEMP}/native-files.txt"
           grep -Fx '.next/native-install.json' "${RUNNER_TEMP}/native-files.txt"
           if grep -Eq '(^|/)\.env[^/]*$|^\.next/standalone/data/' "${RUNNER_TEMP}/native-files.txt"; then
             echo 'Unexpected environment or database files in public release' >&2
             exit 1
           fi
           runtime=$(mktemp -d "$RUNNER_TEMP/yezi-native-runtime.XXXXXX")
-          git -c safe.directory="$GITHUB_WORKSPACE" archive HEAD | tar -xf - -C "$runtime"
-          tar -xzf "$RUNNER_TEMP/native/yezi-blog-linux-${{ matrix.arch }}.tar.gz" -C "$runtime"
+          cp -a package.json scripts public "$runtime/"
+          tar -xzf "$archive" -C "$runtime"
           cd "$runtime"
           npm run test:production
       - uses: actions/upload-artifact@v4
         with:
           name: native-install-${{ matrix.arch }}
-          path: ${{ runner.temp }}/native/*.tar.gz
+          path: .native-artifacts/*.tar.gz
+          include-hidden-files: true
           if-no-files-found: error
           compression-level: 0
           retention-days: 5
