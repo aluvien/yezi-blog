@@ -106,6 +106,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // CSP nonce must be attached before every rendered route. Static assets do
-  // not render HTML and are intentionally excluded from this work.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|fonts/|pwa-icon/|manifest.webmanifest|sitemap.xml|rss.xml).*)"],
+  // not render HTML. The authenticated backup upload enforces the same
+  // write guards at its route to avoid proxy request-body buffering.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|fonts/|pwa-icon/|manifest.webmanifest|sitemap.xml|rss.xml|api/admin/v1/backups/restore-upload(?:/|$)).*)"],
 };

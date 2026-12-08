@@ -31,7 +31,7 @@ root 用户可去掉 `sudo`。去掉 `--yes` 可先查看安装计划并确认�
 打开 `https://example.com/admin/setup`，使用初始密码登录。
 
 - **新建站点**。填写站点名称，点击「开始使用」进入后台。其余信息可在「站点设置」补充。
-- **恢复备份**。点「前往备份恢复」。本地完整备份可以上传、校验并预览。云备份需要连接原 WebDAV，导入旧站导出的恢复密钥，然后选择备份、预览并确认恢复。旧域名的备份可在「浏览其他备份」中找到。恢复完成后重新登录，查看文章、图片和站点设置。迁移域名时检查后台的网站地址。
+- **恢复备份**。点「前往备份恢复」。可上传从后台下载的完整 `.tar.gz` 备份（最大 1 GiB），校验后查看预览。云备份需要连接原 WebDAV，导入旧站导出的恢复密钥，然后选择备份、预览并确认恢复。旧域名的备份可在「浏览其他备份」中找到。恢复完成后重新登录，查看文章、图片和站点设置。迁移域名时检查后台的网站地址。
 
 恢复保留新服务器的后台密码、运行路径、PM2、环境文件和云端连接配置，导入博客数据库、附件和应用持久化状态。Telegram、LLM 和 APNs 等密钥需对照完整备份中的配置补回，服务器证书和面板配置需在新服务器配置。QQ 音乐登录失效时可在后台重新扫码。
 
@@ -57,7 +57,7 @@ GitHub Actions 为两种架构构建并启动测试，通过后将发布包和 S
 ```bash
 bash -n scripts/install.sh
 python3 -m unittest discover -s tests -p install_test.py
-npm run test:e2e -- e2e/first-run-setup.spec.ts e2e/cloud-backup.spec.ts
+npm run test:e2e -- e2e/first-run-setup.spec.ts e2e/backup-restore-upload.spec.ts e2e/cloud-backup.spec.ts
 ```
 
 GitHub CI 对 Linux x86_64、ARM64 的打包产物执行 standalone 启动测试。不同版本面板的导入菜单可能有所差异，面板插件采用[宝塔插件格式](https://www.bt.cn/data/BT-Panel-Plugin-Doc.pdf)与 [aaPanel 第三方插件接口](https://www.aapanel.com/forum/d/1018-aapanel-third-party-plugin-development-documentation)。

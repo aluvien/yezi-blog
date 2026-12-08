@@ -20,8 +20,9 @@ test("the first login offers setup and prevents unauthenticated or repeated writ
     expect((await page.request.post("/api/admin/setup", { data: { name: " " } })).status()).toBe(400);
 
     await page.getByRole("link", { name: "前往备份恢复" }).click();
-    await expect(page).toHaveURL(/\/admin\/settings\/backups$/);
+    await expect(page).toHaveURL(/\/admin\/settings\/backups\?tab=cloud#backup-restore-upload$/);
     await expect(page.getByRole("heading", { name: "备份恢复", exact: true })).toBeVisible();
+    await expect(page.getByLabel("上传本地完整备份")).toBeVisible();
     expect(fs.existsSync(marker)).toBe(true);
 
     await page.goto("/admin");

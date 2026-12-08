@@ -51,7 +51,7 @@ export default function FirstRunSetup({ defaultName }: { defaultName: string }) 
         <DatabaseBackup size={20} className="text-accent" aria-hidden="true" />
         <h2 className="text-lg font-semibold">恢复备份</h2>
         <p className="text-sm leading-relaxed text-[var(--admin-muted)]">上传本地完整备份，或连接 WebDAV 找到旧站备份。备份校验通过后，可以先查看将恢复的内容。</p>
-        <Link href="/admin/settings/backups" className="admin-button admin-button-secondary gap-2 px-4">前往备份恢复<ArrowRight size={15} aria-hidden="true" /></Link>
+        <Link href="/admin/settings/backups?tab=cloud#backup-restore-upload" className="admin-button admin-button-secondary gap-2 px-4">前往备份恢复<ArrowRight size={15} aria-hidden="true" /></Link>
       </section>
       {error && <p role="alert" className="text-sm text-red-600 md:col-span-2">{error}</p>}
     </div>

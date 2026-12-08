@@ -6,7 +6,7 @@ import type { BackupSummary } from "@/components/admin/BackupWorkspace";
 import { isCurrentSiteBackup } from "@/lib/cloud-backup-filter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CloudUpload, Download, LoaderCircle, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
-import type { CloudBackupFile, CloudBackupSettings, CloudBackupTask, CloudBackupPhase } from "@/lib/cloud-backup-types";
+import { MAX_BACKUP_UPLOAD_BYTES, type CloudBackupFile, type CloudBackupSettings, type CloudBackupTask, type CloudBackupPhase } from "@/lib/cloud-backup-types";
 
 const API = "/api/admin/v1/backups/cloud";
 const PHASES: Record<CloudBackupPhase, string> = {
@@ -47,6 +47,8 @@ export default function CloudBackupPanel({ onSummary }: { onSummary?: (summary: 
   const [saving, setSaving] = useState(false);
   const [listing, setListing] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [archive, setArchive] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restored, setRestored] = useState(false);
   const [confirmation, setConfirmation] = useState("");
@@ -61,7 +63,7 @@ export default function CloudBackupPanel({ onSummary }: { onSummary?: (summary: 
   const completedRestore = useRef(false);
   const lastCompleted = useRef("");
   const applying = useRef(false);
-  const busy = saving || restoring || Boolean(deleting) || task?.status === "running";
+  const busy = saving || importing || restoring || Boolean(deleting) || task?.status === "running";
   const configured = settings.hasPassword && settings.hasKey;
   const list = useCallback(async () => {
     setListing(true);
@@ -123,6 +125,22 @@ export default function CloudBackupPanel({ onSummary }: { onSummary?: (summary: 
     } catch (issue) { setError(issue instanceof Error ? issue.message : "删除云备份失败。"); }
     finally { setDeleting(null); }
   }
+  async function uploadArchive(): Promise<void> {
+    if (!archive || busy) return;
+    setError(""); setMessage(""); setConfirmation("");
+    if (archive.size > MAX_BACKUP_UPLOAD_BYTES) {
+      setError("备份超过 1 GiB 上传上限。");
+      return;
+    }
+    setImporting(true);
+    try {
+      const prepared = await jsonRequest<CloudBackupTask>("/api/admin/v1/backups/restore-upload", {
+        method: "POST", headers: { "Content-Type": "application/gzip" }, body: archive,
+      });
+      setTask(prepared); setRestored(false);
+    } catch (issue) { setError(issue instanceof Error ? issue.message : "备份上传失败。"); }
+    finally { setImporting(false); }
+  }
   async function restore() {
     if (!task || confirmation !== "恢复数据") return;
     setRestoring(true); applying.current = true; setError(""); setMessage("");
@@ -160,6 +178,12 @@ export default function CloudBackupPanel({ onSummary }: { onSummary?: (summary: 
         </div>
       </div>
       <p className="mt-2 text-sm leading-6 text-neutral-600">连接飞牛 NAS 或其他 WebDAV 存储。云端保存加密的完整备份，包含数据库、图片、附件和应用配置。</p>
+      <form id="backup-restore-upload" className="mt-4 space-y-2 rounded-lg border border-neutral-200 p-4" onSubmit={event => { event.preventDefault(); void uploadArchive(); }}>
+        <label htmlFor="restore-archive" className="block text-sm font-semibold">上传本地完整备份</label>
+        <p className="text-xs text-neutral-600">选择从「数据备份」下载的 .tar.gz 文件，最大 1 GiB。</p>
+        <input id="restore-archive" type="file" accept=".tar.gz,application/gzip" disabled={Boolean(busy)} onChange={event => setArchive(event.target.files?.[0] ?? null)} className="block max-w-full text-sm" />
+        <button type="submit" disabled={!archive || Boolean(busy)} className={buttonClass}>{importing ? "正在上传和校验…" : "上传并预览恢复"}</button>
+      </form>
       <div id="cloud-backup-configuration" hidden={configured && !configurationOpen} className="admin-cloud-configuration">
       <fieldset disabled={loading || Boolean(busy)} className="mt-4 grid gap-4 sm:grid-cols-2">
         <label className="text-sm text-neutral-700">WebDAV 地址<input type="url" value={settings.endpoint} onChange={event => edit("endpoint", event.target.value)} placeholder="https://nas.example.com/" className={inputClass} autoComplete="off" /></label>
@@ -180,7 +204,7 @@ export default function CloudBackupPanel({ onSummary }: { onSummary?: (summary: 
       </div>
       <div aria-live="polite" className="mt-4 space-y-2 text-sm text-neutral-600">
         {loading && <p>正在读取云备份配置…</p>}
-        {task?.status === "running" && <p className="flex items-center gap-2"><LoaderCircle size={16} className="animate-spin" />{PHASES[task.phase]}…{task.phase === "safety" || task.phase === "restore" ? "网站暂时处于恢复维护状态。" : "可以继续浏览网站，刷新后进度会保留。"}</p>}
+        {task?.status === "running" && <p className="flex items-center gap-2"><LoaderCircle size={16} className="animate-spin" />{task.source === "upload" && task.phase === "download" ? "接收上传的备份" : PHASES[task.phase]}…{task.phase === "safety" || task.phase === "restore" ? "网站暂时处于恢复维护状态。" : "可以继续浏览网站，刷新后进度会保留。"}</p>}
         {uploading && <div className="space-y-2 rounded-lg bg-neutral-50 p-3">
           <p>上传进度 {Math.min(100, transfer.transferredBytes / transfer.totalBytes * 100).toFixed(1)}%</p>
           <progress aria-label="云备份上传进度" value={transfer.transferredBytes} max={transfer.totalBytes} className="h-2 w-full accent-neutral-900" />
@@ -236,9 +260,9 @@ export default function CloudBackupPanel({ onSummary }: { onSummary?: (summary: 
         <p className="mt-2 break-all text-xs text-neutral-500">{task.name}</p>
         <p className="mt-2 text-sm text-neutral-700">{task.preview!.posts} 篇文章 · {task.preview!.moments} 条动态 · {task.preview!.attachments} 个附件 · {task.preview!.files} 个数据文件</p>
         <p className="mt-2 text-xs leading-5 text-neutral-600">恢复会覆盖当前数据库和持久化文件。执行前自动保存当前完整备份，执行期间网站进入维护状态，成功后需重新登录。云端连接设置、服务器路径与 PM2 配置保留；{task.preview!.configurationFiles} 个配置文件包含在完整下载包中，迁移机器时请核对后恢复。校验预览有效期为 30 分钟。</p>
-        <a href={`${API}/download?id=${encodeURIComponent(task.id)}`} download className="mt-3 inline-block text-sm text-neutral-700 underline underline-offset-4">下载完整包（含配置，解密后未加密，请妥善保存）</a>
+        <a href={`${API}/download?id=${encodeURIComponent(task.id)}`} download className="mt-3 inline-block text-sm text-neutral-700 underline underline-offset-4">{task.source === "upload" ? "下载上传的完整包" : "下载完整包（含配置，解密后未加密，请妥善保存）"}</a>
         <label className="mt-4 block text-sm text-neutral-700">填写“恢复数据”确认覆盖<input value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={Boolean(busy)} className={inputClass} autoComplete="off" /></label>
-        <button type="button" onClick={() => void restore()} disabled={Boolean(busy) || dirty || confirmation !== "恢复数据"} className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{restoring ? "正在恢复…" : "确认恢复数据库与文件"}</button>
+        <button type="button" onClick={() => void restore()} disabled={Boolean(busy) || (task.source !== "upload" && dirty) || confirmation !== "恢复数据"} className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{restoring ? "正在恢复…" : "确认恢复数据库与文件"}</button>
       </div>}
       {task?.safetyBackup && <a href={`${API}/download?safety=${encodeURIComponent(task.id)}`} download className="mt-4 inline-block text-sm text-neutral-700 underline underline-offset-4">下载恢复前的完整备份</a>}
     </section>

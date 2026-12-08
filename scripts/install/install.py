@@ -242,9 +242,12 @@ def native_release_tag(value):
 def latest_native_release(env):
     if not shutil.which('curl', path=env['PATH']):
         raise InstallError('缺少 curl，请用 scripts/install.sh 启动安装')
-    body = run(['curl', '--fail', '--silent', '--show-error', '--connect-timeout', '15',
-                '--max-time', '45', '--max-filesize', '1048576', LATEST_RELEASE],
-               env=env, capture=True, timeout=50)
+    try:
+        body = run(['curl', '--fail', '--silent', '--show-error', '--connect-timeout', '15',
+                    '--max-time', '45', '--max-filesize', '1048576', LATEST_RELEASE],
+                   env=env, capture=True, timeout=50)
+    except InstallError as error:
+        raise InstallError('无法获取 GitHub 原生发布包；请检查网络，等待构建完成后重试，或显式使用 --build-from-source') from error
     try:
         tag = json.loads(body).get('tag_name')
     except (ValueError, AttributeError) as error:

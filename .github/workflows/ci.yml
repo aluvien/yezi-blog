@@ -171,7 +171,7 @@ jobs:
             exit 1
           fi
           runtime=$(mktemp -d "$RUNNER_TEMP/yezi-native-runtime.XXXXXX")
-          git archive HEAD | tar -xf - -C "$runtime"
+          git -c safe.directory="$GITHUB_WORKSPACE" archive HEAD | tar -xf - -C "$runtime"
           tar -xzf "$RUNNER_TEMP/native/yezi-blog-linux-${{ matrix.arch }}.tar.gz" -C "$runtime"
           cd "$runtime"
           npm run test:production

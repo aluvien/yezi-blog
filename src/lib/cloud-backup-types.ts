@@ -1,3 +1,5 @@
+export const MAX_BACKUP_UPLOAD_BYTES = 1024 ** 3;
+
 export type CloudBackupSettings = {
   siteLabel: string;
   siteId: string;
@@ -36,6 +38,7 @@ export type CloudBackupTask = {
   createdAt: string;
   updatedAt: string;
   name?: string;
+  source?: "upload";
   error?: string;
   warning?: string;
   transfer?: CloudBackupTransfer;

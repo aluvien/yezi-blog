@@ -1,13 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { Readable, Transform } from "node:stream";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+import { pipeline } from "node:stream/promises";
 import Database from "better-sqlite3";
 import { executeAdminBackup, getAdminBackupDownload, getAdminBackupStatus, startAdminBackup } from "@/lib/admin-backup";
 import { cloudBackupRoot, requireCloudSettings, writePrivateJson, type StoredCloudSettings } from "@/lib/cloud-backup-config";
 import { decryptCloudArchive, encryptCloudArchive, extractAndVerifyCloudArchive, fileHash } from "@/lib/cloud-backup-archive";
 import { CLOUD_FILE_PATTERN, WebDavClient } from "@/lib/webdav";
 import { getBackupSiteIdentity } from "@/lib/site-config";
-import type { CloudBackupTask, CloudBackupPhase } from "@/lib/cloud-backup-types";
+import { MAX_BACKUP_UPLOAD_BYTES, type CloudBackupTask, type CloudBackupPhase } from "@/lib/cloud-backup-types";
 import { acquireCloudLock, releaseCloudLock, isCloudBusy } from "@/lib/cloud-backup-lock";
 export { acquireCloudLock, releaseCloudLock, isCloudBusy } from "@/lib/cloud-backup-lock";
 
@@ -32,7 +35,7 @@ export function getCloudTask(): CloudBackupTask | null {
     const prepared = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) as { expiresAt: number } : null;
     if (!prepared || prepared.expiresAt < Date.now()) {
       fs.rmSync(stage, { recursive: true, force: true });
-      task.status = "failed"; task.error = "云备份校验已过期，请重新下载校验。"; task.updatedAt = new Date().toISOString(); writeCloudTask(task);
+      task.status = "failed"; task.error = "备份校验已过期，请重新校验。"; task.updatedAt = new Date().toISOString(); writeCloudTask(task);
     }
   }
   return task;
@@ -40,9 +43,12 @@ export function getCloudTask(): CloudBackupTask | null {
 export function startCloudTask(kind: CloudBackupTask["kind"], name?: string): { task: CloudBackupTask; started: boolean } {
   requireCloudSettings();
   if (kind === "prepare" && (!name || !CLOUD_FILE_PATTERN.test(name))) throw new Error("请选择有效的云备份文件。");
+  return beginBackupTask(kind, name);
+}
+function beginBackupTask(kind: CloudBackupTask["kind"], name?: string, source?: CloudBackupTask["source"]): { task: CloudBackupTask; started: boolean } {
   const previous = getCloudTask();
   if (isCloudBusy()) {
-    if (previous?.status === "running" && previous.kind === kind && previous.name === name) return { task: previous, started: false };
+    if (previous?.status === "running" && !source && !previous.source && previous.kind === kind && previous.name === name) return { task: previous, started: false };
     throw new Error("另一个云备份任务正在执行，请稍后重试。");
   }
   if (fs.existsSync(path.join(cloudBackupRoot(), "restore-journal.json"))) throw new Error("上次恢复尚未完成回滚，请先重启网站完成恢复保护。");
@@ -53,7 +59,7 @@ export function startCloudTask(kind: CloudBackupTask["kind"], name?: string): { 
   const id = crypto.randomUUID();
   acquireCloudLock(id);
   const now = new Date().toISOString();
-  const task: CloudBackupTask = { id, kind, status: "running", phase: kind === "backup" ? "snapshot" : kind === "prepare" ? "download" : "verify", createdAt: now, updatedAt: now, ...(name ? { name } : {}) };
+  const task: CloudBackupTask = { id, kind, status: "running", phase: kind === "backup" ? "snapshot" : kind === "prepare" ? "download" : "verify", createdAt: now, updatedAt: now, ...(name ? { name } : {}), ...(source ? { source } : {}) };
   try { writeCloudTask(task); } catch (error) { releaseCloudLock(id); throw error; }
   return { task, started: true };
 }
@@ -63,7 +69,7 @@ export function updateCloudPhase(task: CloudBackupTask, phase: CloudBackupPhase)
 export function publicCloudError(error: unknown): string {
   // Network libraries and archive utilities may include credentials, host paths or remote response bodies.
   const message = error instanceof Error ? error.message : "";
-  if (/^(WebDAV |无法连接 WebDAV|WebDAV 返回|WebDAV 未返回|备份路径|远程备份|恢复密钥|该文件不是|备份包含|备份文件|备份超过|请选择|另一个|请先|云备份|网站进程|上次恢复|恢复失败|备份数据库|当前数据库|备份版本)/.test(message) && !/[\r\n]/.test(message)) return message.slice(0, 250);
+  if (/^(WebDAV |无法连接 WebDAV|WebDAV 返回|WebDAV 未返回|备份路径|远程备份|恢复密钥|该文件不是|备份包含|备份文件|备份超过|请选择|另一个|请先|云备份|网站进程|上次恢复|恢复失败|备份数据库|当前数据库|备份版本|备份校验)/.test(message) && !/[\r\n]/.test(message)) return message.slice(0, 250);
   return "云备份操作未完成，请检查磁盘空间、文件权限、网络和 WebDAV 配置后重试。";
 }
 export async function downloadCloudBackup(name: string): Promise<{ body: ReadableStream<Uint8Array>; size: number }> {
@@ -91,6 +97,58 @@ export async function deleteCloudBackup(name: string): Promise<void> {
     }
   } finally { releaseCloudLock(id); }
 }
+async function prepareRestoreArchive(task: CloudBackupTask, stage: string, archive: string, settingsVersion: string | null): Promise<void> {
+  updateCloudPhase(task, "validate");
+  const extracted = path.join(stage, "content");
+  const manifest = await extractAndVerifyCloudArchive(archive, extracted);
+  const database = new Database(path.join(extracted, "data", "blog.db"), { readonly: true, fileMustExist: true });
+  try {
+    const count = (table: string) => Number((database.prepare(`SELECT count(*) AS count FROM ${table}`).get() as { count: number }).count);
+    task.preview = { createdAt: manifest.createdAt, files: manifest.files.filter(file => file.path.startsWith("data/")).length, posts: count("posts"), moments: count("moments"), attachments: count("attachments"), schemaVersion: manifest.schemaVersion, configurationFiles: manifest.files.filter(file => file.path.startsWith("config/")).length };
+  } finally { database.close(); for (const suffix of ["-wal", "-shm"]) fs.rmSync(`${path.join(extracted, "data", "blog.db")}${suffix}`, { force: true }); }
+  writePrivateJson(path.join(stage, "prepared.json"), { settingsVersion, archiveHash: await fileHash(archive), expiresAt: Date.now() + 30 * 60_000 });
+  updateCloudPhase(task, "ready");
+  const expiry = setTimeout(() => {
+    if (!isCloudBusy() && !fs.existsSync(path.join(cloudBackupRoot(), "restore-journal.json"))) {
+      fs.rmSync(stage, { recursive: true, force: true });
+      getCloudTask();
+    }
+  }, 30 * 60_000);
+  expiry.unref?.();
+}
+
+export async function prepareUploadedBackup(body: ReadableStream<Uint8Array>, signal: AbortSignal): Promise<CloudBackupTask> {
+  const { task } = beginBackupTask("prepare", "上传的完整备份", "upload");
+  const stage = cloudStage(task.id);
+  try {
+    fs.mkdirSync(stage, { mode: 0o700 });
+    const archive = path.join(stage, "complete.tar.gz");
+    let size = 0;
+    const limit = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        size += chunk.length;
+        if (size > MAX_BACKUP_UPLOAD_BYTES) done(new Error("备份超过 1 GiB 上传上限。"));
+        else done(null, chunk);
+      },
+    });
+    const source = Readable.fromWeb(body as NodeReadableStream<Uint8Array>);
+    await pipeline(source, limit, fs.createWriteStream(archive, { flags: "wx", mode: 0o600 }), {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15 * 60_000)]),
+    });
+    if (!size) throw new Error("备份文件为空。");
+    await prepareRestoreArchive(task, stage, archive, null);
+    task.status = "completed"; task.updatedAt = new Date().toISOString(); writeCloudTask(task);
+    return task;
+  } catch (error) {
+    fs.rmSync(stage, { recursive: true, force: true });
+    task.status = "failed";
+    const message = publicCloudError(error);
+    task.error = message.startsWith("云备份操作未完成") ? "备份上传或校验失败，请选择博客生成的完整 .tar.gz 备份重试。" : message;
+    task.updatedAt = new Date().toISOString(); writeCloudTask(task);
+    throw new Error(task.error);
+  } finally { releaseCloudLock(task.id); }
+}
+
 export async function executeCloudTask(id: string): Promise<void> {
   const task = getCloudTask();
   if (!task || task.id !== id || task.status !== "running") return;
@@ -144,24 +202,8 @@ export async function executeCloudTask(id: string): Promise<void> {
       updateCloudPhase(task, "decrypt");
       const archive = path.join(stage, "complete.tar.gz");
       await decryptCloudArchive(encrypted, archive, settings.key);
-      updateCloudPhase(task, "validate");
-      const extracted = path.join(stage, "content");
-      const manifest = await extractAndVerifyCloudArchive(archive, extracted);
-      const database = new Database(path.join(extracted, "data", "blog.db"), { readonly: true, fileMustExist: true });
-      try {
-        const count = (table: string) => Number((database.prepare(`SELECT count(*) AS count FROM ${table}`).get() as { count: number }).count);
-        task.preview = { createdAt: manifest.createdAt, files: manifest.files.filter(file => file.path.startsWith("data/")).length, posts: count("posts"), moments: count("moments"), attachments: count("attachments"), schemaVersion: manifest.schemaVersion, configurationFiles: manifest.files.filter(file => file.path.startsWith("config/")).length };
-      } finally { database.close(); for (const suffix of ["-wal", "-shm"]) fs.rmSync(`${path.join(extracted, "data", "blog.db")}${suffix}`, { force: true }); }
-      writePrivateJson(path.join(stage, "prepared.json"), { settingsVersion: settings.version, archiveHash: await fileHash(archive), expiresAt: Date.now() + 30 * 60_000 });
-      updateCloudPhase(task, "ready");
+      await prepareRestoreArchive(task, stage, archive, settings.version);
       preserve = true;
-      const expiry = setTimeout(() => {
-        if (!isCloudBusy() && !fs.existsSync(path.join(cloudBackupRoot(), "restore-journal.json"))) {
-          fs.rmSync(stage, { recursive: true, force: true });
-          getCloudTask();
-        }
-      }, 30 * 60_000);
-      expiry.unref?.();
     }
     task.status = "completed"; task.updatedAt = new Date().toISOString(); writeCloudTask(task);
   } catch (error) {
@@ -173,8 +215,8 @@ export async function executeCloudTask(id: string): Promise<void> {
 }
 export function preparedCloudDownload(id: string): { path: string; size: number } {
   const stage = cloudStage(id);
-  const prepared = JSON.parse(fs.readFileSync(path.join(stage, "prepared.json"), "utf8")) as { settingsVersion: string; expiresAt: number };
-  if (prepared.settingsVersion !== requireCloudSettings().version || prepared.expiresAt < Date.now()) throw new Error("云备份校验已过期，请重新下载校验。");
+  const prepared = JSON.parse(fs.readFileSync(path.join(stage, "prepared.json"), "utf8")) as { settingsVersion: string | null; expiresAt: number };
+  if (prepared.expiresAt < Date.now() || (prepared.settingsVersion !== null && prepared.settingsVersion !== requireCloudSettings().version)) throw new Error("备份校验已过期，请重新校验。");
   const file = path.join(stage, "complete.tar.gz");
   const stat = fs.lstatSync(file);
   if (!stat.isFile()) throw new Error("云备份下载不存在。");

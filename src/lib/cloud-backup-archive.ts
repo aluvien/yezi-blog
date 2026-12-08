@@ -47,14 +47,14 @@ function safeArchivePath(value: string): boolean {
 export async function extractAndVerifyCloudArchive(archive: string, directory: string): Promise<AdminBackupManifest> {
   const seen = new Set<string>();
   let bytes = 0;
-  let invalid = false;
   await tar.t({ file: archive, strict: true, onReadEntry(entry) {
     const name = entry.path.replace(/\/$/, "");
     bytes += entry.size;
-    if (!safeArchivePath(entry.path) || !["File", "Directory"].includes(entry.type) || seen.has(name) || bytes > 8 * 1024 ** 3 || seen.size >= 100_000) invalid = true;
+    if (!safeArchivePath(entry.path) || !["File", "Directory"].includes(entry.type) || seen.has(name) || bytes > 8 * 1024 ** 3 || seen.size >= 100_000) {
+      throw new Error("备份包含不安全路径、链接、重复文件或超出解包上限。");
+    }
     seen.add(name);
   } });
-  if (invalid) throw new Error("备份包含不安全路径、链接、重复文件或超出解包上限。");
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   await tar.x({ file: archive, cwd: directory, strict: true, preservePaths: false, preserveOwner: false, filter: (name, entry) => safeArchivePath(name) && "type" in entry && ["File", "Directory"].includes(entry.type) });
   const secure = (root: string) => {
