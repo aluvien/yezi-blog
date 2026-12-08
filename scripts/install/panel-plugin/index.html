@@ -1,0 +1,142 @@
+<div id="yezi-native" class="pd20" style="max-width: 100%; width: 500px">
+  <h3>安装叶子博客</h3>
+  <p>使用 GitHub 预构建包，安装包含 QQ 音乐的博客。请先在软件商店安装 Nginx 和 Node.js 版本管理器。</p>
+  <form style="display: grid; gap: 12px; margin: 16px 0">
+    <label>网站域名 <input name="domain" class="bt-input-text" required placeholder="blog.example.com"></label>
+    <label>博客端口 <input name="port" class="bt-input-text" type="number" value="3030" min="1024" max="65535" required></label>
+    <label><input name="https" type="checkbox" checked> 自动配置 HTTPS</label>
+    <p>启用自动 HTTPS 即表示你同意 <a href="https://letsencrypt.org/repository/" target="_blank" rel="noopener">Let’s Encrypt 服务条款</a>。请将域名解析到本机并开放公网 80 和 443 端口。</p>
+    <div><button class="btn btn-success" type="submit" disabled>开始安装</button></div>
+  </form>
+  <p role="status" aria-live="polite">正在读取安装状态…</p>
+  <div class="yezi-wait" hidden>
+    <p class="yezi-wait-reason" role="alert"></p>
+    <p class="yezi-wait-log" hidden>完整日志位于 <code>/var/lib/yezi-panel-installer/install.log</code>。</p>
+  </div>
+  <div class="yezi-ready" hidden>
+    <p class="yezi-http" hidden>请先为站点配置 HTTPS，再通过公网打开初始化向导。</p>
+    <a class="btn btn-success yezi-setup" target="_blank" rel="noopener">打开网页向导</a>
+    <button class="btn btn-default yezi-password" type="button">查看初始密码</button>
+    <p class="yezi-password-value" aria-live="polite"></p>
+  </div>
+</div>
+<script>
+(function () {
+  const root = document.getElementById('yezi-native');
+  const form = root.querySelector('form');
+  const fields = form.elements;
+  const submit = form.querySelector('button');
+  const status = root.querySelector('[role=status]');
+  const wait = root.querySelector('.yezi-wait');
+  const waitReason = root.querySelector('.yezi-wait-reason');
+  const waitLog = root.querySelector('.yezi-wait-log');
+  const ready = root.querySelector('.yezi-ready');
+  const passwordButton = root.querySelector('.yezi-password');
+  const passwordValue = root.querySelector('.yezi-password-value');
+  let nonce = '';
+  let loaded = false;
+
+  function call(method, data) {
+    return $.ajax({
+      type: 'POST',
+      url: '/plugin?action=a&s=' + method + '&name=yezi_native',
+      data: data,
+      dataType: 'json',
+      timeout: 15000
+    });
+  }
+
+  function refresh() {
+    if (!root.isConnected) return;
+    call('get_install_status', {}).done(function (response) {
+      if (!response.status) {
+        status.textContent = response.msg || '无法读取安装状态';
+        return;
+      }
+      nonce = response.nonce;
+      const state = response.state;
+      const spec = state.spec;
+      const waitingForHttps = state.status === 'waiting_https';
+      const waitingForDns = state.status === 'waiting_dns';
+      const waiting = waitingForDns || waitingForHttps;
+      if ((!loaded || waitingForHttps) && spec) {
+        fields.domain.value = spec.domain;
+        fields.port.value = spec.port;
+        fields.https.checked = spec.https;
+      }
+      loaded = true;
+      wait.hidden = !waiting;
+      waitLog.hidden = !waitingForHttps;
+      waitReason.textContent = waiting ? state.reason : '';
+      if (state.status === 'complete') {
+        form.hidden = true;
+        form.style.display = 'none';
+        ready.hidden = false;
+        root.querySelector('.yezi-http').hidden = spec.https;
+        root.querySelector('.yezi-setup').href = (spec.https ? 'https://' : 'http://') + spec.domain + '/admin/setup';
+        status.textContent = '博客和 QQ 音乐已安装。请用初始密码登录网页向导。';
+        return;
+      }
+      const running = state.status === 'running';
+      for (const control of [fields.domain, fields.port, fields.https]) control.disabled = running || waitingForHttps;
+      submit.disabled = running;
+      submit.textContent = waiting ? state.retry : state.status === 'failed' || state.status === 'interrupted' ? '重试安装' : '开始安装';
+      if (running) {
+        status.textContent = response.phase ? '正在安装 · ' + response.phase : '正在准备安装';
+        setTimeout(refresh, 2500);
+      } else if (waiting) {
+        status.textContent = waitingForDns ? '等待域名解析' : '博客已启动，等待 HTTPS';
+      } else if (state.status === 'failed' || state.status === 'interrupted') {
+        status.textContent = '安装中断。请用面板文件管理查看 /var/lib/yezi-panel-installer/install.log，修复后重试。';
+      } else {
+        status.textContent = '';
+      }
+    }).fail(function () {
+      status.textContent = '与面板的连接中断，正在重试…';
+      setTimeout(refresh, 5000);
+    });
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (!nonce) return;
+    submit.disabled = true;
+    call('start_install', {
+      nonce: nonce,
+      domain: fields.domain.value,
+      port: fields.port.value,
+      https: fields.https.checked ? '1' : '0'
+    }).done(function (response) {
+      if (response.status) {
+        wait.hidden = true;
+        refresh();
+      }
+      else {
+        submit.disabled = false;
+        status.textContent = response.msg || '无法启动安装';
+      }
+    }).fail(refresh);
+  });
+
+  passwordButton.addEventListener('click', function () {
+    if (passwordValue.dataset.visible === 'true') {
+      passwordValue.textContent = '';
+      passwordValue.dataset.visible = 'false';
+      passwordButton.textContent = '查看初始密码';
+      return;
+    }
+    passwordButton.disabled = true;
+    call('reveal_initial_password', { nonce: nonce }).done(function (response) {
+      passwordValue.textContent = response.status ? response.password : response.msg;
+      passwordValue.dataset.visible = String(response.status);
+      passwordButton.textContent = response.status ? '隐藏初始密码' : '查看初始密码';
+    }).fail(function () {
+      passwordValue.textContent = '连接中断，请重新打开插件';
+    }).always(function () {
+      passwordButton.disabled = false;
+    });
+  });
+
+  refresh();
+}());
+</script>

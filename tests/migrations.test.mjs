@@ -117,6 +117,29 @@ test("legacy schema upgrades without losing rows and is idempotent", () => {
   }
 });
 
+test("a database opened by two workers skips migrations committed while waiting for the write lock", () => {
+  const temporary = createTemporaryDatabase();
+  const other = new Database(path.join(temporary.dir, "blog.db"));
+  try {
+    const migrations = [{ version: 1, up: (db) => db.exec("CREATE TABLE initialize_once (id INTEGER PRIMARY KEY)") }];
+    const transaction = temporary.db.transaction.bind(temporary.db);
+    temporary.db.transaction = (operation) => {
+      const apply = transaction(operation);
+      return {
+        immediate() {
+          // Let the other connection commit after the first version read.
+          assert.equal(runMigrations(other, migrations), 1);
+          return apply.immediate();
+        },
+      };
+    };
+    assert.equal(runMigrations(temporary.db, migrations), 1);
+  } finally {
+    other.close();
+    closeTemporaryDatabase(temporary);
+  }
+});
+
 test("a failed migration rolls back its schema work and does not advance its version", () => {
   const temporary = createTemporaryDatabase();
   try {

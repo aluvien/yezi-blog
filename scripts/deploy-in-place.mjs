@@ -299,10 +299,15 @@ export async function deployInPlace({ env = process.env, healthAttempts = 80, he
       const archive = path.join(workspace, "source.tar");
       await run("git", ["archive", "--format=tar", "--output", archive, commit], project, commandEnv, 60_000);
       await run("tar", ["-xf", archive, "-C", staging], project, commandEnv, 60_000);
-      writeStatus("building", { stage: "installing", step: 2, message: "正在工作目录安装依赖，旧站保持在线" });
-      await run(npmCommand, ["ci", "--cache", npmCache, "--include=dev", "--no-audit", "--no-fund"], staging, buildEnv, 300_000);
-      writeStatus("building", { stage: "building", step: 3, message: "正在构建新版本，旧站保持在线" });
-      await run(npmCommand, ["run", "build"], staging, buildEnv, 300_000);
+      if (commandEnv.DEPLOY_NATIVE_ARTIFACT === "true") {
+        writeStatus("building", { stage: "installing", step: 2, message: "正在下载并校验 GitHub 原生发布包，旧站保持在线" });
+        await run("python3", [path.join(project, "scripts/install/fetch-native.py"), staging, commit, process.execPath], staging, buildEnv, 1_200_000);
+      } else {
+        writeStatus("building", { stage: "installing", step: 2, message: "正在工作目录安装依赖，旧站保持在线" });
+        await run(npmCommand, ["ci", "--cache", npmCache, "--include=dev", "--no-audit", "--no-fund"], staging, buildEnv, 300_000);
+        writeStatus("building", { stage: "building", step: 3, message: "正在构建新版本，旧站保持在线" });
+        await run(npmCommand, ["run", "build"], staging, buildEnv, 300_000);
+      }
       writeStatus("building", { stage: "verifying", step: 4, message: "正在预检新版本，旧站保持在线" });
       await preflightCandidate(project, staging, buildEnv, health);
     }

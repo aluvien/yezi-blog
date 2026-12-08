@@ -1,0 +1,47 @@
+{
+  "20": {
+    "status": "waiting_dns",
+    "reason": "服务器当前查不到域名的 A 或 AAAA 记录。请检查域名拼写和 DNS，等解析生效后再试。",
+    "retry": "重新检查 DNS"
+  },
+  "21": {
+    "status": "waiting_https",
+    "reason": "证书验证未查到有效的域名解析。请核对 A／AAAA 记录是否指向新服务器，并等 DNS 生效。",
+    "retry": "重试证书"
+  },
+  "22": {
+    "status": "waiting_https",
+    "reason": "证书验证无法连接服务器。请检查域名指向、公网 TCP 80 端口、安全组和防火墙。",
+    "retry": "重试证书"
+  },
+  "23": {
+    "status": "waiting_https",
+    "reason": "证书验证未收到预期的文件。请检查域名是否仍指向旧站，或 CDN、代理、跳转规则是否拦截了 /.well-known/acme-challenge/。",
+    "retry": "重试证书"
+  },
+  "24": {
+    "status": "waiting_https",
+    "reason": "Let’s Encrypt 暂时限制了申请频率。请等限额恢复后重试，具体时间见安装日志。",
+    "retry": "重试证书"
+  },
+  "25": {
+    "status": "waiting_https",
+    "reason": "域名的 CAA 记录不允许 Let’s Encrypt 签发，或 CAA 查询失败。请检查域名及其上级域的 CAA 记录。",
+    "retry": "重试证书"
+  },
+  "26": {
+    "status": "waiting_https",
+    "reason": "证书已获取，但 Nginx 配置或本站 HTTPS 检查未通过。请检查 443 端口、Nginx 配置和安装日志。",
+    "retry": "重试证书"
+  },
+  "27": {
+    "status": "waiting_https",
+    "reason": "Certbot 未能完成证书申请。请查看安装日志中的 Certbot 错误，修复后重试。",
+    "retry": "重试证书"
+  },
+  "28": {
+    "status": "waiting_https",
+    "reason": "证书申请超时，或服务器无法连接 Let’s Encrypt。请检查服务器的出站网络。",
+    "retry": "重试证书"
+  }
+}

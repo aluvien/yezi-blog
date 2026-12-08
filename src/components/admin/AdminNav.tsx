@@ -31,6 +31,7 @@ function isActive(pathname: string, item: Pick<AdminNavItem, "href" | "exact" | 
 }
 
 export function adminLocation(pathname: string) {
+  if (pathname === "/admin/setup") return { group: "工作台", label: "首次设置" };
   for (const group of ADMIN_NAV) {
     const item = group.items.find(item => isActive(pathname, item));
     if (item) return { group: group.group, label: item.label };

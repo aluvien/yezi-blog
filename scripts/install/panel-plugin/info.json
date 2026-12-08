@@ -1,0 +1,9 @@
+{
+  "title": "叶子博客原生安装器",
+  "name": "yezi_native",
+  "ps": "安装带 QQ 音乐的叶子博客和网页向导",
+  "versions": "1.0",
+  "checks": "/www/server/panel/plugin/yezi_native",
+  "author": "Yezi Blog",
+  "home": "https://github.com/aluvien/yezi-blog"
+}

@@ -1,78 +1,72 @@
-# 新服务器一键安装
+# 原生预构建安装
 
-目标流程：**安装内置 QQ 音乐的博客 → 打开后台 → 恢复备份**。支持 Debian 11+、Ubuntu 22.04+ 的 x86_64 / arm64 服务器，包含普通 Linux、宝塔和 aaPanel。
+支持 Debian 11+、Ubuntu 22.04+ 的 Linux x86_64 / ARM64。普通 Linux、宝塔和 aaPanel 共用一个安装器。服务器直接运行 Node.js、PM2 和 Nginx，QQ 音乐内置于博客进程。预留至少 6 GiB 磁盘、1 GiB 内存与 swap 合计空间。1Panel 暂未适配。
 
-以下远程命令从 GitHub `main` 获取安装器与网站源码。已有完整源码时，也可以在源码目录执行 `sudo python3 scripts/install/install.py --domain example.com`。
+## 无面板，一条命令
 
-## 一条命令
-
-将 `example.com` 换成自己的域名。在服务器的 root 终端执行：
+先把域名解析到服务器，开放公网 80、443 端口。将 `example.com` 替换为实际域名，在服务器执行：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/aluvien/yezi-blog/main/scripts/install.sh | bash -s -- --domain example.com --https --accept-acme-terms
+curl -fsSL https://raw.githubusercontent.com/aluvien/yezi-blog/main/scripts/install.sh | sudo bash -s -- --domain example.com --https --accept-acme-terms --yes
 ```
 
-命令会展示安装计划，输入 `yes` 开始。`--https --accept-acme-terms` 表示使用 Let’s Encrypt 自动签发 HTTPS 证书，并同意其[服务条款](https://letsencrypt.org/repository/)。域名 A/AAAA 记录应正确指向新服务器，公网 80、443 端口应可访问；安装器不会修改 DNS、云安全组或整个服务器的防火墙。如果 DNS 尚未完成，证书申请失败后可在修复 DNS 后重复原命令继续。
+root 用户可去掉 `sudo`。去掉 `--yes` 可先查看安装计划并确认。省略 `--domain` 时会在终端询问域名。`--https --accept-acme-terms` 启用 Let’s Encrypt，并表示接受其[服务条款](https://letsencrypt.org/repository/)。DNS、云防火墙和安全组需在服务器提供商处设置。
 
-需要由面板自行管理证书时，先使用 HTTP 安装：
+安装完成后，终端显示网页向导地址和初始后台密码。非交互执行时，可在服务器读取博客目录下权限为 `0600` 的 `.env.local`，后台密码位于 `ADMIN_PASSWORD`。
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/aluvien/yezi-blog/main/scripts/install.sh | bash -s -- --domain example.com
-```
+## 宝塔与 aaPanel，面板内安装
 
-HTTP 安装后，在面板配置 HTTPS，并将博客 `.env.local` 中的 `NEXT_PUBLIC_SITE_URL` 改为 HTTPS 地址、`SESSION_COOKIE_SECURE=true`、`DEPLOY_DIRECT_HTTP=false`，重启博客。后台「站点设置」若已经设置过网站地址，也应更新为 HTTPS 地址。
+1. 在软件商店安装 **Nginx** 和 **Node.js 版本管理器**，确认面板有 PM2 项目管理功能。
+2. 在 GitHub 的[最新版发布](https://github.com/aluvien/yezi-blog/releases/latest)下载 `yezi-native-panel.zip`。
+3. 在面板的软件商店打开「第三方应用 → 导入插件」。aaPanel 英文界面在 **App Store → Third-party Applications → Import Plugins**。上传 ZIP 并确认导入。
+4. 打开「叶子博客原生安装器」，填写域名，点击「开始安装」。端口默认 3030。已解析域名并同意 Let’s Encrypt 条款时，可勾选自动 HTTPS。
+5. 启用自动 HTTPS 时，证书和站点 HTTPS 检查都通过后，插件会显示「查看初始密码」和「打开网页向导」。在面板的 Node 项目列表中可管理 `yezi-blog`。
 
-命令可以省略 `--domain`，安装器会从终端询问域名。无人值守运行再加 `--yes`。普通 sudo 账户将管道末尾换成 `sudo bash -s -- ...`。
+在安装器选用 HTTP 时，应先用面板配置 HTTPS，再通过公网登录。将博客 `.env.local` 中的 `NEXT_PUBLIC_SITE_URL` 改为 HTTPS 地址，设置 `SESSION_COOKIE_SECURE=true` 和 `DEPLOY_DIRECT_HTTP=false`，然后在面板重启 PM2 项目。后台「站点设置」若已有网站地址，也应更新到 HTTPS。自动 HTTPS 由 Certbot 续期，使用面板接管证书时应停用对应的 Certbot 续期配置。
 
-## 自动完成的工作
+面板组件缺失或导入功能不可用时，可用该面板的终端执行同一条命令。安装器会识别宝塔或 aaPanel 并复用面板 Nginx。没有对外可用的域名时可以省略 `--https --accept-acme-terms`，待 HTTPS 配置完成后再通过公网登录。
 
-1. 检查操作系统、CPU、至少 6 GiB 可用空间、内存与 swap 合计至少 2 GiB、目录、端口和同名进程。不会升级操作系统或自动添加 swap。
-2. 自动识别面板，优先复用已有的 Node 22.23.3 或更高的 22.x；没有则从 Node 官方下载 22.23.3 并验证 SHA-256。安装编译工具，确保 SQLite 原生模块可以针对当前 glibc 编译。
-3. 安装博客及锁定版本的 QQ 音乐 API 3.1.0，生成随机后台密码、签名密钥和当前服务器的绝对路径配置，完成生产构建。
-4. 使用同一个 root PM2、`PM2_HOME=/root/.pm2` 和明确的 Node 路径，启动 `yezi-blog`。未安装 PM2 时安装 7.0.4。博客只监听回环地址。
-5. 面板环境通过面板自身的项目接口登记博客项目，设置命令行 Node，校验面板状态；普通 Linux 自动安装 Nginx。创建反向代理，支持最大 1 GiB 请求体，便于上传恢复包。
-6. 可选自动申请 HTTPS，配置续期及 Nginx 重载。保存 PM2 开机启动，检查博客、音乐和域名反向代理。安装完成不填充演示数据。
+## DNS 或 HTTPS 安装暂停
 
-宝塔/aaPanel 须已安装 **Nginx 和 Node.js 版本管理器组件**，并支持新版 PM2 项目接口。Node 运行时和 PM2 本身可由安装器安装。面板组件缺失、旧面板接口不兼容时，会在安装前明确提示；不会另装一套系统 Nginx 与面板争抢端口。兼容依据：宝塔当前项目接口、[aaPanel Node 项目文档](https://www.aapanel.com/docs/Function/Node.html)及其公开 PM2 模块；不同面板版本仍需要实际验收。
+| 面板状态 | 如何继续 |
+| --- | --- |
+| 等待域名解析 | 检查域名拼写和 A／AAAA 记录，等 DNS 生效后点击「重新检查 DNS」。 |
+| 博客已启动，等待 HTTPS | 按面板提示处理后点击「重试证书」。常见原因包括 DNS 指向错误、公网 80 端口不可达、代理拦截验证文件、CAA 配置、签发限额和 HTTPS 检查失败。 |
+
+开启自动 HTTPS 后，等待证书期间，安装器的 HTTP 站点仅接受证书验证请求，后台登录和初始化向导也保持关闭。已完成的安装步骤会写入安装记录，重试时保留发布包、数据、开机启动配置和初始密码。需要查看 Certbot 原始错误时，打开面板文件管理中的 `/var/lib/yezi-panel-installer/install.log`。无面板安装会在终端显示原因，修好后使用原命令继续。[Let’s Encrypt HTTP-01 验证说明](https://letsencrypt.org/docs/challenge-types/#http-01-challenge)
+
+## 网页初始化或恢复备份
+
+打开 `https://example.com/admin/setup`，使用初始密码登录。
+
+- **新建站点**。填写站点名称，点击「开始使用」进入后台。其余信息可在「站点设置」补充。
+- **恢复备份**。点「前往备份恢复」。可上传从后台下载的完整 `.tar.gz` 备份（最大 1 GiB），校验后查看预览。云备份需要连接原 WebDAV，导入旧站导出的恢复密钥，然后选择备份、预览并确认恢复。旧域名的备份可在「浏览其他备份」中找到。恢复完成后重新登录，查看文章、图片和站点设置。迁移域名时检查后台的网站地址。
+
+恢复保留新服务器的后台密码、运行路径、PM2、环境文件和云端连接配置，导入博客数据库、附件和应用持久化状态。Telegram、LLM 和 APNs 等密钥需对照完整备份中的配置补回，服务器证书和面板配置需在新服务器配置。QQ 音乐登录失效时可在后台重新扫码。
+
+## 构建、安装和更新
+
+GitHub Actions 为两种架构构建并启动测试，通过后将发布包和 SHA-256 校验清单发布到 Releases。安装器按提交选取对应构建，准备 Node 22、PM2、Nginx、可选 HTTPS、开机启动及环境配置，然后用 SQLite FTS5、Sharp、服务健康接口和域名反代检查验证安装。下载包包含编译产物和生产依赖，应用安装无需本机 npm 构建。首次装 PM2 时可能用到 npm。
 
 | 项目 | 默认值 |
 | --- | --- |
-| 博客目录 | `/www/wwwroot/example.com` |
-| 博客端口 | `127.0.0.1:3030` |
-| 后台 | `https://example.com/admin`（未选择 HTTPS 时为 HTTP） |
-| 后台密码 | 完成时在交互终端显示；也保存在博客目录 `.env.local` 的 `ADMIN_PASSWORD`，权限 0600 |
+| 博客目录 | `/www/wwwroot/<域名>` |
+| 博客监听 | `127.0.0.1:3030` |
+| 首次设置 | `/admin/setup` |
+| 日常后台 | `/admin` |
 
-自定义目录和端口：
+使用 `--dir` 和 `--port` 可自定义博客目录或回环端口。遇到同域名、同端口、同名项目或有数据的目录，安装器会停止。中断后使用相同参数重试，保留安装记录、初始密码和已完成步骤。完成后再次执行安装命令会检查服务。保留博客目录中的 `.yezi-install.json` 以便识别本次安装。
 
-```bash
-sudo python3 scripts/install/install.py --domain example.com \
-  --dir /www/wwwroot/yezi.me \
-  --port 3030
-```
+预构建安装的站点在后台点击「同步 GitHub」时，会等待最新提交的公开发布包，下载、校验并预检，再短暂重启切换。已有站点沿用各自的更新配置。如果确实要在新服务器本机构建，可显式传 `--build-from-source`，需至少 2 GiB 内存与 swap 合计空间。预构建发布失败时，安装器会提示等待或使用该参数。
 
-已有目录可以为空；非空目录、已绑定的同域名、其他服务占用端口、已有同名项目都会停止安装。不会自动接管已有博客。已有 root PM2 和开机服务必须与所选 Node 环境一致，避免影响服务器其他程序。
-
-安装中断后使用**完全相同的参数**重试，会按安装记录继续，保留已生成的密码、数据和成功步骤。已完成的安装再次执行只检查服务；升级使用后台「同步 GitHub」。不要删除 `.yezi-install.json` 后在非空目录强行重装。
-
-`python3 scripts/install/install.py --domain example.com --check` 只做预检查。远程 `install.sh` 启动器仍需要临时下载源码，缺少 Python/Git 时会安装这些启动依赖。
-
-## 恢复旧站
-
-1. 用新生成的后台密码登录，进入「设置 → 备份与恢复」。
-2. 本地备份：上传完整备份包，校验并查看预览，然后确认恢复。云备份：填写旧 WebDAV 地址、账户、密码，导入旧站单独导出的恢复密钥，选择对应备份并预览、恢复。不同域名的备份在「其他网站备份」中查找。
-3. 恢复完成后重新登录，核对文章、图片、站点名称和网站地址。迁移到新域名时，在后台设置新地址。QQ 登录可能被上游撤销，必要时重新扫码。
-
-恢复会导入数据库、附件和应用的持久化状态；**新服务器的环境文件、运行路径、PM2 与云端连接设置会保留**。因此后台密码仍是新安装时生成的密码。Telegram、LLM、APNs 等服务器密钥需要对照完整备份中的配置文件补回并重启；APNs `.p8` 等站外私钥、服务器证书、Nginx 和面板本身不属于应用数据恢复。云备份恢复密钥与 `.env.local` 的 `DATA_BACKUP_KEY` 是不同用途，不能混用。
-
-自动 HTTPS 模式由 Certbot 管理证书续期；避免同时让面板覆盖同一域名的证书配置。如果改由面板接管证书，应相应停用该域名的 Certbot 续期设置。
+已有完整源码时可直接执行 `sudo python3 scripts/install/install.py --domain example.com --check` 预检查，无需修改系统。远程 Bash 入口在缺少 Python、Git 等启动依赖时会先安装它们。
 
 ## 验证
 
 ```bash
 bash -n scripts/install.sh
 python3 -m unittest discover -s tests -p install_test.py
+npm run test:e2e -- e2e/first-run-setup.spec.ts e2e/backup-restore-upload.spec.ts e2e/cloud-backup.spec.ts
 ```
 
-测试覆盖已有数据保护、断点恢复归属、参数注入、私密文件权限、进程/端口冲突、PM2 环境隔离与反向代理配置。完整安装应另外在一次性 Linux 环境执行；不要在已有生产服务器用安装器做试装。
-
-本次验证：18 项自动检查通过；Ubuntu 22.04 arm64 隔离环境实际完成依赖安装、生产构建、博客和音乐启动，验证后台登录、空数据库、Nginx 反向代理、回环监听、断点继续与重复执行。HTTPS 配置通过 Nginx 校验。容器没有 systemd PID 1，因此开机服务只验证了生成的配置，未测试真实重启；宝塔接口完成只读验证，未在新面板上执行真实项目创建，也未申请公网证书。
+GitHub CI 对 Linux x86_64、ARM64 的打包产物执行 standalone 启动测试。不同版本面板的导入菜单可能有所差异，面板插件采用[宝塔插件格式](https://www.bt.cn/data/BT-Panel-Plugin-Doc.pdf)与 [aaPanel 第三方插件接口](https://www.aapanel.com/forum/d/1018-aapanel-third-party-plugin-development-documentation)。

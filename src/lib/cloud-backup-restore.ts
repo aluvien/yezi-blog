@@ -102,8 +102,8 @@ export async function applyCloudRestore(id: string, confirmation: string): Promi
   const task = getCloudTask();
   if (task?.id !== id || task.kind !== "prepare" || task.status !== "completed" || task.phase !== "ready") throw new Error("云备份校验已失效，请重新下载校验。");
   const stage = cloudStage(id);
-  const metadata = JSON.parse(fs.readFileSync(path.join(stage, "prepared.json"), "utf8")) as { archiveHash: string; settingsVersion: string };
-  if (metadata.settingsVersion !== requireCloudSettings().version || metadata.archiveHash !== await fileHash(download.path)) throw new Error("云备份校验已失效，请重新下载校验。");
+  const metadata = JSON.parse(fs.readFileSync(path.join(stage, "prepared.json"), "utf8")) as { archiveHash: string; settingsVersion: string | null };
+  if ((metadata.settingsVersion !== null && metadata.settingsVersion !== requireCloudSettings().version) || metadata.archiveHash !== await fileHash(download.path)) throw new Error("云备份校验已失效，请重新下载校验。");
   if (countActiveArticleReferenceArchiveJobs() > 0) throw new Error("恢复失败：正文归档任务仍在执行，请完成后重试。");
   acquireCloudLock(id);
   try { return await withDataFilesLock(async () => {

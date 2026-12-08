@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { hasPendingFirstRunSetup } from "@/lib/first-run-setup";
 import { Activity, ArrowRight, ChevronRight, FileText, GitBranch, MessageCircle, Music2, Paperclip, Plus, ShieldCheck, Wind } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import { lastBackupTimestamp } from "@/lib/backup";
@@ -19,6 +21,7 @@ const musicLabels = {
 };
 
 export default function AdminDashboard() {
+  if (hasPendingFirstRunSetup()) redirect("/admin/setup");
   const pending = countPendingComments();
   const recentPosts = listRecentlyEditedPosts();
   const music = getQQMusicHealthAlertState();
