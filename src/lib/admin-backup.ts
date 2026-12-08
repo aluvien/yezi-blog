@@ -284,6 +284,7 @@ export async function executeAdminBackup(id: string, onProgress?: (phase: AdminB
   const temporary = path.join(root, `${id}.tar.gz.tmp`);
   const destination = path.join(root, `${id}.tar.gz`);
   let promoted = false;
+  let terminalStatus: AdminBackupStatus | undefined;
   let phase: AdminBackupPhase = "database";
   const progress = (next: AdminBackupPhase) => {
     phase = next;
@@ -342,24 +343,30 @@ export async function executeAdminBackup(id: string, onProgress?: (phase: AdminB
     const sizeBytes = (await fs.promises.stat(destination)).size;
     const completed: AdminBackupStatus = { ...initial, status: "completed", phase: "complete", updatedAt: new Date().toISOString(), sizeBytes, fileCount: verified.files };
     // A retention error must never turn a verified archive into a failed/deleted backup.
-    writeStatus(root, completed);
     try {
       const archives = (await fs.promises.readdir(root)).filter((name) => name !== `${id}.tar.gz` && ID_PATTERN.test(name.replace(/\.tar\.gz$/, "")) && name.endsWith(".tar.gz"));
       const sorted = await Promise.all(archives.map(async (name) => ({ name, time: (await fs.promises.stat(path.join(root, name))).mtimeMs })));
       for (const entry of sorted.sort((a, b) => b.time - a.time).slice(2)) await fs.promises.rm(path.join(root, entry.name), { force: true });
     } catch {
       completed.warning = "新备份已完成并通过校验，旧备份清理未完成，请检查备份目录权限。";
-      writeStatus(root, completed);
     }
+    terminalStatus = completed;
   } catch (error) {
     console.error("[admin-backup] failed", phase, error instanceof Error ? error.name : "unknown", (error as NodeJS.ErrnoException)?.code ?? "unknown");
+    terminalStatus = { ...initial, status: "failed", phase, updatedAt: new Date().toISOString(), error: error instanceof Error && error.message.startsWith("备份缺少内容引用的附件：") ? error.message : "备份未完成，请检查磁盘空间、数据和配置文件读取权限，以及 tar 是否可用后重试。" };
     if (!promoted) await fs.promises.rm(destination, { force: true });
-    writeStatus(root, { ...initial, status: "failed", phase, updatedAt: new Date().toISOString(), error: error instanceof Error && error.message.startsWith("备份缺少内容引用的附件：") ? error.message : "备份未完成，请检查磁盘空间、数据和配置文件读取权限，以及 tar 是否可用后重试。" });
   } finally {
-    await fs.promises.rm(stage, { recursive: true, force: true });
-    await fs.promises.rm(temporary, { force: true });
-    const currentLock = readJson<Lock>(path.join(root, ".lock"));
-    if (currentLock?.id === id) await fs.promises.rm(path.join(root, ".lock"), { force: true });
+    try {
+      await fs.promises.rm(stage, { recursive: true, force: true });
+      await fs.promises.rm(temporary, { force: true });
+    } finally {
+      const lockPath = path.join(root, ".lock");
+      if (readJson<Lock>(lockPath)?.id === id) {
+        // A polling request must see the terminal status and released lock together.
+        try { if (terminalStatus) writeStatus(root, { ...terminalStatus, updatedAt: new Date().toISOString() }); }
+        finally { fs.rmSync(lockPath, { force: true }); }
+      }
+    }
   }
 }
 

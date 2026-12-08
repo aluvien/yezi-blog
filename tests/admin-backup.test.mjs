@@ -50,7 +50,7 @@ function fixtures() {
   fs.writeFileSync(process.env.QQ_MUSIC_SESSION_PATH, '{"cookie":"private-cookie"}');
 }
 
-test("one-click backup is recoverable with committed WAL rows, files and actual app configuration", async () => {
+test("one-click backup is recoverable with committed WAL rows, files and actual app configuration", async (t) => {
   fixtures();
   db.pragma("wal_autocheckpoint = 0");
   const post = createPost({ title: "完整备份恢复", content: "WAL 中已提交的内容", status: "published" });
@@ -63,7 +63,26 @@ test("one-click backup is recoverable with committed WAL rows, files and actual 
   assert.equal(getAdminBackupDownload(started.status.id), null);
   const phases = new Set();
   const poller = setInterval(() => phases.add(getAdminBackupStatus()?.phase), 1);
-  try { await executeAdminBackup(started.status.id); } finally { clearInterval(poller); }
+  const cleanupEntered = Promise.withResolvers();
+  const cleanupCanFinish = Promise.withResolvers();
+  const remove = fs.promises.rm.bind(fs.promises);
+  t.mock.method(fs.promises, "rm", async (target, options) => {
+    if (target === path.join(backupRoot, `.stage-${started.status.id}`)) {
+      cleanupEntered.resolve();
+      await cleanupCanFinish.promise;
+    }
+    return remove(target, options);
+  });
+  const backup = executeAdminBackup(started.status.id);
+  try {
+    await Promise.race([cleanupEntered.promise, backup]);
+    assert.equal(getAdminBackupStatus()?.status, "running");
+    assert.equal(startAdminBackup().started, false);
+  } finally {
+    cleanupCanFinish.resolve();
+    clearInterval(poller);
+    await backup;
+  }
   const status = getAdminBackupStatus();
   assert.equal(status.status, "completed", status.error);
   assert.equal(status.phase, "complete");
