@@ -456,19 +456,28 @@ function assertMigrationSequence(migrations: readonly Migration[]): void {
  */
 export function runMigrations(db: Database.Database, migrations: readonly Migration[] = MIGRATIONS): number {
   assertMigrationSequence(migrations);
-  let current = readUserVersion(db);
   const supported = migrations.at(-1)?.version ?? 0;
-  if (current > supported) {
-    throw new Error(`数据库 schema v${current} 高于当前代码支持的 v${supported}，已拒绝启动以避免旧代码写入未来结构`);
+  function installedVersion(): number {
+    const current = readUserVersion(db);
+    if (current > supported) {
+      throw new Error(`数据库 schema v${current} 高于当前代码支持的 v${supported}，已拒绝启动以避免旧代码写入未来结构`);
+    }
+    return current;
   }
+
+  let current = installedVersion();
   for (const migration of migrations) {
     if (migration.version <= current) continue;
     const apply = db.transaction(() => {
+      // Acquire the writer lock before re-reading the version. Another build
+      // worker may have completed this migration since the initial read.
+      const lockedVersion = installedVersion();
+      if (migration.version <= lockedVersion) return lockedVersion;
       migration.up(db);
       db.pragma(`user_version = ${migration.version}`);
+      return migration.version;
     });
-    apply();
-    current = migration.version;
+    current = apply.immediate();
   }
   return current;
 }

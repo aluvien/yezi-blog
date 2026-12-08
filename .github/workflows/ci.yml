@@ -39,7 +39,9 @@ jobs:
         run: npm run test:unit
       - name: Installer checks
         run: |
-          bash -n scripts/install.sh
+          bash -n scripts/install.sh scripts/package-native.sh scripts/package-panel-installer.sh scripts/install/panel-plugin/install.sh
+          bash scripts/package-panel-installer.sh "$RUNNER_TEMP/yezi-native-panel.zip"
+          unzip -t "$RUNNER_TEMP/yezi-native-panel.zip"
           python3 -m unittest discover -s tests -p install_test.py
       - name: Integration tests
         run: npm run test:integration
@@ -136,3 +138,79 @@ jobs:
       - name: Wake server preparation
         continue-on-error: true
         run: curl --fail --silent --show-error --max-time 6 -H 'Content-Type:application/json' --data-binary @"$RUNNER_TEMP/passed.json" https://yezi.me/api/deploy/prepare
+
+  native-install:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: x64
+          - runner: ubuntu-22.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    # Build against Debian 11's glibc for both Debian and Ubuntu targets.
+    container: node:22-bullseye
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare native build dependencies
+        run: apt-get update && apt-get install -y --no-install-recommends python3 build-essential pkg-config
+      - name: Build a portable release
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          bash scripts/package-native.sh "${RUNNER_TEMP}/native"
+          tar -tzf "${RUNNER_TEMP}/native/yezi-blog-linux-${{ matrix.arch }}.tar.gz" > "${RUNNER_TEMP}/native-files.txt"
+          grep -Fx '.next/native-install.json' "${RUNNER_TEMP}/native-files.txt"
+          if grep -Eq '(^|/)\.env[^/]*$|^\.next/standalone/data/' "${RUNNER_TEMP}/native-files.txt"; then
+            echo 'Unexpected environment or database files in public release' >&2
+            exit 1
+          fi
+          runtime=$(mktemp -d "$RUNNER_TEMP/yezi-native-runtime.XXXXXX")
+          git archive HEAD | tar -xf - -C "$runtime"
+          tar -xzf "$RUNNER_TEMP/native/yezi-blog-linux-${{ matrix.arch }}.tar.gz" -C "$runtime"
+          cd "$runtime"
+          npm run test:production
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-install-${{ matrix.arch }}
+          path: ${{ runner.temp }}/native/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+
+  publish-native:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [quality, e2e, native-install]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-install-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/native
+      - name: Publish the verified public install packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/package-panel-installer.sh "$RUNNER_TEMP/native/yezi-native-panel.zip"
+          cd "$RUNNER_TEMP/native"
+          tag="native-$GITHUB_SHA"
+          sha256sum yezi-blog-linux-x64.tar.gz yezi-blog-linux-arm64.tar.gz yezi-native-panel.zip > SHA256SUMS
+          state=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2>/dev/null || echo missing)
+          if [ "$state" = false ]; then
+            exit 0
+          fi
+          if [ "$state" = missing ]; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+              --title "Native installer ${GITHUB_SHA:0:7}" --notes 'Linux x64 / ARM64 standalone bundles and BaoTa / aaPanel installer.'
+          fi
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" yezi-blog-linux-x64.tar.gz yezi-blog-linux-arm64.tar.gz yezi-native-panel.zip SHA256SUMS --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

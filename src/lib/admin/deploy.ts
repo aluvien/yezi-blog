@@ -227,7 +227,7 @@ export async function syncLatestGithub(): Promise<SyncGithubActionResult> {
       ok: true,
       changed: true,
       taskId,
-      message: process.env.DEPLOY_PREBUILT_DIR ? "正在备份并切换到已预检的版本。" : "已启动更新；安装、构建和预检期间旧站保持在线，切换版本时短暂重启。",
+      message: process.env.DEPLOY_PREBUILT_DIR ? "正在备份并切换到已预检的版本。" : "已启动更新；准备和预检期间旧站保持在线，切换版本时短暂重启。",
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "同步或部署异常";
@@ -322,11 +322,21 @@ export async function getGithubVersionStatus(options?: { bypassCache?: boolean }
     const remoteCommit = remote.stdout.trim().split(/\s+/)[0] || "";
     if (!/^[0-9a-f]{40}$/i.test(remoteCommit)) throw new Error("GitHub 没有返回 origin/main 的有效提交");
 
+    let preparing: boolean | undefined;
+    if (localCommit !== remoteCommit && process.env.DEPLOY_PREBUILT_DIR) {
+      preparing = !fs.existsSync(path.join(preparedDirectory(process.env.DEPLOY_PREBUILT_DIR, remoteCommit), "ready"));
+    } else if (localCommit !== remoteCommit && process.env.DEPLOY_NATIVE_ARTIFACT === "true") {
+      // A draft or an action still building may have a Git commit but no public assets.
+      const response = await fetch(`https://github.com/aluvien/yezi-blog/releases/download/native-${remoteCommit}/SHA256SUMS`, {
+        method: "HEAD", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(5_000),
+      });
+      preparing = !response.ok && response.status !== 302;
+    }
     return cacheGithubVersionStatus({
       status: localCommit === remoteCommit ? "up-to-date" : "outdated",
       localCommit: shortCommit(localCommit),
       remoteCommit: shortCommit(remoteCommit),
-      ...(localCommit !== remoteCommit && process.env.DEPLOY_PREBUILT_DIR ? { preparing: !fs.existsSync(path.join(preparedDirectory(process.env.DEPLOY_PREBUILT_DIR, remoteCommit), "ready")) } : {}),
+      ...(preparing !== undefined ? { preparing } : {}),
     });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "未知错误";

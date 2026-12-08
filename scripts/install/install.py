@@ -30,6 +30,9 @@ PANEL = Path('/www/server/panel')
 RECEIPT = '.yezi-install.json'
 ECOSYSTEM = 'ecosystem.install.config.cjs'
 APP_NAME = 'yezi-blog'
+GITHUB_RELEASES = 'https://github.com/aluvien/yezi-blog/releases/download'
+LATEST_RELEASE = 'https://api.github.com/repos/aluvien/yezi-blog/releases/latest'
+SETUP_MARKER = '.yezi-setup-pending'
 
 
 class InstallError(Exception):
@@ -93,7 +96,7 @@ def read_receipt(root, domain, port, https):
     if file.exists():
         state = json.loads(file.read_text())
         expected = {'root': str(root), 'domain': domain, 'port': port, 'https': https}
-        if state.get('format') not in (1, 2) or any(state.get(key) != value for key, value in expected.items()):
+        if state.get('format') not in (1, 2, 3) or any(state.get(key) != value for key, value in expected.items()):
             raise InstallError('已有安装记录与本次参数不同，请使用原安装参数重试')
         if state['format'] == 1 and not state.get('complete'):
             raise InstallError('请用原博客目录中的 scripts/install/install.py 完成旧版安装，再从后台更新')
@@ -111,7 +114,7 @@ def command_environment(node_dir):
             'NEXT_TELEMETRY_DISABLED': '1'}
 
 
-def environment_file(root, domain, port, node_dir, https):
+def environment_file(root, domain, port, node_dir, https, native=False):
     values = {
         'ADMIN_PASSWORD': secrets.token_urlsafe(24),
         'NEXT_PUBLIC_SITE_URL': ('https' if https else 'http') + '://' + domain,
@@ -123,7 +126,10 @@ def environment_file(root, domain, port, node_dir, https):
         'PM2_HOME': '/root/.pm2', 'DEPLOY_HEALTH_URL': f'http://127.0.0.1:{port}/api/health/deploy',
         'QQ_MUSIC_SIGNING_KEY': secrets.token_hex(32),
         'DATA_BACKUP_KEY': base64.b64encode(secrets.token_bytes(32)).decode(),
+        'NEXT_SERVER_ACTIONS_ENCRYPTION_KEY': base64.b64encode(secrets.token_bytes(32)).decode(),
     }
+    if native:
+        values['DEPLOY_NATIVE_ARTIFACT'] = 'true'
     return ''.join(f'{key}={value}\n' for key, value in values.items())
 
 
@@ -225,6 +231,68 @@ def install_node(directory, env):
         run(['tar', '-xJf', temp / archive, '-C', temp])
         directory.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(temp / archive[:-7]), directory)
+
+
+def native_release_tag(value):
+    if not isinstance(value, str) or not re.fullmatch(r'native-[0-9a-f]{40}', value):
+        raise InstallError('暂无已通过检查的原生发布包；请稍后重试或显式使用 --build-from-source')
+    return value
+
+
+def latest_native_release(env):
+    if not shutil.which('curl', path=env['PATH']):
+        raise InstallError('缺少 curl，请用 scripts/install.sh 启动安装')
+    body = run(['curl', '--fail', '--silent', '--show-error', '--connect-timeout', '15',
+                '--max-time', '45', '--max-filesize', '1048576', LATEST_RELEASE],
+               env=env, capture=True, timeout=50)
+    try:
+        tag = json.loads(body).get('tag_name')
+    except (ValueError, AttributeError) as error:
+        raise InstallError('GitHub 发布信息格式不正确，请稍后重试') from error
+    return native_release_tag(tag)
+
+
+def artifact_name():
+    arch = {'x86_64': 'x64', 'aarch64': 'arm64'}.get(platform.machine())
+    if platform.system() != 'Linux' or not arch:
+        raise InstallError('原生发布包仅支持 Linux x86_64 / arm64')
+    return f'yezi-blog-linux-{arch}.tar.gz', arch
+
+
+def install_native_artifact(root, tag, node_dir, env):
+    name, arch = artifact_name()
+    tag = native_release_tag(tag)
+    commit = tag.removeprefix('native-')
+    with tempfile.TemporaryDirectory(prefix='.yezi-package-', dir=root.parent) as temporary:
+        staging = Path(temporary)
+        archive = staging / name
+        checksums = staging / 'SHA256SUMS'
+        for file, limit in ((checksums, 16384), (archive, 1024**3)):
+            run(['curl', '--fail', '--silent', '--show-error', '--location', '--proto', '=https',
+                 '--proto-redir', '=https', '--retry', '3', '--connect-timeout', '20',
+                 '--max-time', '600', '--max-filesize', str(limit),
+                 f'{GITHUB_RELEASES}/{tag}/{file.name}', '--output', file], env=env)
+        expected = re.findall(r'^([0-9a-f]{64})  ' + re.escape(name) + r'$', checksums.read_text(), re.M)
+        digest = hashlib.sha256()
+        with archive.open('rb') as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(chunk)
+        if expected != [digest.hexdigest()]:
+            raise InstallError('原生发布包 SHA-256 校验失败')
+        run(['tar', '--no-same-owner', '--no-same-permissions', '-xzf', archive, '-C', staging], env=env)
+        manifest = json.loads((staging / '.next/native-install.json').read_text())
+        abi = run([node_dir / 'bin/node', '-p', 'process.versions.modules'], capture=True, env=env)
+        if manifest != {'commit': commit, 'arch': arch, 'abi': abi}:
+            raise InstallError('原生发布包与目标提交、处理器或 Node ABI 不匹配')
+        run([node_dir / 'bin/node', '-e',
+             'const db = require("better-sqlite3")(":memory:"); db.exec("CREATE VIRTUAL TABLE probe USING fts5(body)"); db.close(); require("sharp");'],
+            cwd=staging, env=env)
+        for directory in ('.next', 'node_modules'):
+            target = root / directory
+            if target.exists():
+                # Only called for an installer-owned, unfinished installation.
+                shutil.rmtree(target)
+            (staging / directory).rename(target)
 
 
 def panel_call(action, spec):
@@ -342,6 +410,7 @@ def parser():
     result.add_argument('--music-port', type=int, help=argparse.SUPPRESS)
     result.add_argument('--https', action='store_true', help='自动使用 Let’s Encrypt 签发证书；要求公网 DNS 和 80/443 可达')
     result.add_argument('--accept-acme-terms', action='store_true', help='同意 https://letsencrypt.org/repository/ 服务条款')
+    result.add_argument('--build-from-source', action='store_true', help='显式使用兼容的本机编译路径')
     result.add_argument('--yes', action='store_true', help='接受安装计划，自动生成后台密码')
     result.add_argument('--check', action='store_true', help='只检查安装条件，不修改系统')
     result.add_argument('--source', type=Path, default=Path(__file__).resolve().parents[2], help=argparse.SUPPRESS)
@@ -360,6 +429,9 @@ def install(args):
         raise InstallError('面板环境与上次安装不一致，请先核对服务器环境')
     node_dir = Path(state['node']) if state else select_node(panel)
     env = command_environment(node_dir)
+    from_source = args.build_from_source if not state else not state.get('native_release')
+    if state and state['format'] == 3 and from_source != args.build_from_source:
+        raise InstallError('请使用原来的安装模式重试')
     apps = pm2_apps(node_dir, env)
     check_services(apps, root, state is not None)
     check_ports((args.port,), apps)
@@ -388,18 +460,26 @@ def install(args):
     if shutil.disk_usage(parent_existing(root)).free < 6 * 1024**3 and not (state and state.get('complete')):
         raise InstallError('可用硬盘不足 6 GiB，请先释放空间')
     memory = dict(re.findall(r'^(MemTotal|SwapTotal):\s+(\d+)', Path('/proc/meminfo').read_text(), re.M))
-    if sum(map(int, memory.values())) < 2 * 1024**2:
-        raise InstallError('内存与 swap 合计需要至少 2 GiB；请在面板增加 swap 后重试')
+    required_memory_kib = (2048 if from_source else 1024) * 1024
+    if sum(map(int, memory.values())) < required_memory_kib:
+        raise InstallError(f'内存与 swap 合计需要至少 {required_memory_kib // 1024} MiB')
     if state and state.get('complete'):
         health(args.port, '/api/health/deploy', attempts=3)
-        print('已安装且博客服务正常。版本更新请使用后台「同步 GitHub」。')
+        scheme = 'https' if args.https else 'http'
+        print(f'已安装且博客服务正常：{scheme}://{domain}/admin。版本更新请使用后台「同步 GitHub」。')
+        if (root / SETUP_MARKER).is_file():
+            print(f'首次初始化：{scheme}://{domain}/admin/setup')
+            show_login_password(root)
         return
     if args.https:
         try:
             socket.getaddrinfo(domain, 80)
         except socket.gaierror:
             raise InstallError('域名尚未解析，无法申请 HTTPS 证书；请先设置 DNS 后重试')
-    print(f'安装计划：{"宝塔/aaPanel" if panel else "普通 Linux"}，Node {node_dir.name}，PM2 /root/.pm2\n博客：{root} → 127.0.0.1:{args.port}\n域名：{domain}，HTTPS：{args.https}\n自动安装编译工具、依赖和 PM2，配置 Nginx 与开机启动。')
+    method = '本机安装依赖并构建博客' if from_source else '下载并验证 GitHub 原生预构建包'
+    print(f'安装计划：{"宝塔/aaPanel" if panel else "普通 Linux"}，Node {node_dir.name}，PM2 /root/.pm2\n'
+          f'博客：{root} → 127.0.0.1:{args.port}，HTTPS：{args.https}\n'
+          f'{method}，配置 Nginx 与开机启动。')
     if args.check:
         print('预检查通过；没有修改系统。')
         return
@@ -409,18 +489,29 @@ def install(args):
         if args.yes or prompt('同意 Let’s Encrypt 服务条款 https://letsencrypt.org/repository/ ？输入 yes', 'no') != 'yes':
             raise InstallError('HTTPS 安装需要同意 ACME 服务条款；可用 --accept-acme-terms')
     if not state:
-        state = {'format': 2, 'root': str(root), 'domain': domain, 'port': args.port,
-                 'https': args.https, 'node': str(node_dir), 'panel': panel, 'steps': []}
+        release = None if from_source else latest_native_release(env)
+        state = {'format': 3, 'root': str(root), 'domain': domain, 'port': args.port,
+                 'https': args.https, 'node': str(node_dir), 'panel': panel, 'steps': [],
+                 'native_release': release}
         # Clone to a sibling first; an interrupted clone never becomes an owned website.
         root.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='.yezi-clone-', dir=root.parent) as temp:
             checkout = Path(temp) / 'source'
-            run(['git', 'clone', '--no-local', args.source, checkout])
+            if release:
+                run(['git', 'clone', '--depth', '1', '--branch', release, REPOSITORY, checkout])
+                actual = run(['git', '-C', checkout, 'rev-parse', 'HEAD'], capture=True)
+                if actual != release.removeprefix('native-'):
+                    raise InstallError('发布标签与源码提交不一致')
+            else:
+                run(['git', 'clone', '--no-local', args.source, checkout])
             run(['git', '-C', checkout, 'checkout', '-B', 'main'])
             run(['git', '-C', checkout, 'remote', 'set-url', 'origin', REPOSITORY])
+            run(['git', '-C', checkout, 'config', 'remote.origin.fetch',
+                 '+refs/heads/main:refs/remotes/origin/main'])
             run(['git', '-C', checkout, 'update-ref', 'refs/remotes/origin/main', 'HEAD'])
             run(['git', '-C', checkout, 'branch', '--set-upstream-to=origin/main', 'main'])
             atomic_write(checkout / RECEIPT, json.dumps(state))
+            atomic_write(checkout / SETUP_MARKER, 'pending\n')
             if root.exists():
                 root.rmdir()  # Only an empty directory passed preflight.
             checkout.rename(root)
@@ -432,7 +523,9 @@ def install(args):
             if name not in state['steps']:
                 state['steps'].append(name)
             atomic_write(root / RECEIPT, json.dumps(state))
-    packages = ['curl', 'git', 'ca-certificates', 'xz-utils', 'python3', 'build-essential', 'pkg-config', 'iproute2']
+    packages = ['curl', 'git', 'ca-certificates', 'xz-utils', 'python3', 'iproute2', 'libstdc++6']
+    if from_source:
+        packages += ['build-essential', 'pkg-config']
     if not panel:
         packages.append('nginx')
     if args.https:
@@ -449,12 +542,15 @@ def install(args):
         step('面板默认 Node', lambda: panel_call('default', {'version': node_dir.name, 'node': str(node_dir / 'bin/node')}))
     def configure():
         if not (root / '.env.local').exists():
-            atomic_write(root / '.env.local', environment_file(root, domain, args.port, node_dir, args.https))
+            atomic_write(root / '.env.local', environment_file(root, domain, args.port, node_dir, args.https, native=not from_source))
         (root / 'data').mkdir(mode=0o700, exist_ok=True)
         atomic_write(root / ECOSYSTEM, ecosystem(APP_NAME, root, node_dir, args.port))
     step('网站配置', configure)
-    step('博客依赖', lambda: run([node_dir / 'bin/npm', 'ci', '--no-audit', '--no-fund'], cwd=root, env=env))
-    step('构建博客', lambda: run([node_dir / 'bin/npm', 'run', 'build'], cwd=root, env=env))
+    if from_source:
+        step('博客依赖', lambda: run([node_dir / 'bin/npm', 'ci', '--no-audit', '--no-fund'], cwd=root, env=env))
+        step('构建博客', lambda: run([node_dir / 'bin/npm', 'run', 'build'], cwd=root, env=env))
+    else:
+        step('下载并校验博客发布包', lambda: install_native_artifact(root, state['native_release'], node_dir, env))
     def start():
         running = {app['name'] for app in pm2_apps(node_dir, env)
                    if app.get('pid') and app.get('pm2_env', {}).get('status') == 'online'}
@@ -526,7 +622,7 @@ def install(args):
         raise InstallError('域名反向代理返回的版本与本次安装不一致，请检查域名映射')
     state['complete'] = True
     atomic_write(root / RECEIPT, json.dumps(state))
-    print(f'\n安装完成：{scheme}://{domain}/admin\n后台 → 设置 → 备份与恢复：上传本地备份，或填写 WebDAV 与旧站恢复密钥。\n初始管理员密码在 {root}/.env.local 的 ADMIN_PASSWORD。\n面板项目：yezi-blog（含 QQ 音乐）。')
+    print(f'\n安装完成：{scheme}://{domain}/admin/setup\n登录后选择创建站点或恢复备份。\n初始管理员密码在 {root}/.env.local 的 ADMIN_PASSWORD。\n面板项目：yezi-blog（含 QQ 音乐）。')
     show_login_password(root)
     if not args.https:
         print('当前使用 HTTP；正式使用前请在面板配置 HTTPS，并更新网站地址、SESSION_COOKIE_SECURE=true、DEPLOY_DIRECT_HTTP=false 后重启博客。')

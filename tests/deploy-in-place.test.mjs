@@ -175,6 +175,31 @@ test("terminal update fast-forwards main, rebuilds in place and restarts the exi
   assert.ok(!fs.readdirSync(path.join(f.root, "data")).some((name) => name.startsWith(".deploy")));
 });
 
+test("native updates stage the exact commit and use the existing health check and switch without building", async (t) => {
+  const f = await fixture(t);
+  const bin = path.dirname(f.env.DEPLOY_PM2_BIN);
+  fs.writeFileSync(path.join(bin, "python3"), `#!/usr/bin/env node
+const fs = require("node:fs"), path = require("node:path");
+const [script, root, commit, node] = process.argv.slice(2);
+if (script !== path.join(process.env.TEST_PROJECT, "scripts/install/fetch-native.py")
+    || commit !== process.env.TEST_NATIVE_COMMIT || node !== process.execPath) process.exit(2);
+if (process.env.TEST_NATIVE_FAIL === "true") process.exit(3);
+fs.mkdirSync(path.join(root, "node_modules"));
+fs.writeFileSync(path.join(root, "node_modules", "version"), "new");
+fs.mkdirSync(path.join(root, ".next", "standalone"), { recursive: true });
+fs.copyFileSync(path.join(root, "scripts", "start-standalone.mjs"), path.join(root, ".next", "standalone", "server.js"));
+fs.writeFileSync(path.join(root, ".next", "version"), "new");
+`, { mode: 0o700 });
+  const env = { ...f.env, DEPLOY_NATIVE_ARTIFACT: "true", TEST_NATIVE_COMMIT: f.latest };
+  await assert.rejects(deploy({ ...env, TEST_NATIVE_FAIL: "true" }), /命令失败：python3/);
+  assert.equal(f.git("rev-parse", "HEAD"), f.old);
+  assert.ok(f.events().filter((event) => event.command === "pm2").every((event) => event.args[0] === "jlist"));
+  await deploy(env);
+  assert.equal(f.git("rev-parse", "HEAD"), f.latest);
+  assert.equal(fs.readFileSync(path.join(f.root, ".next", "version"), "utf8"), "new");
+  assert.deepEqual(f.events().filter((event) => event.command === "npm").map((event) => event.args), [["run", "backup"]]);
+});
+
 test("all deployment npm commands override a root-owned panel cache with the private project cache", async (t) => {
   const f = await fixture(t);
   const sharedCache = path.join(path.dirname(f.root), "shared-panel-cache");

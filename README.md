@@ -55,21 +55,17 @@ Next.js 16（App Router）· React 19 · TypeScript · Tailwind CSS v4 · better
 
 ## 新服务器安装
 
-新服务器可使用[一键安装](docs/one-command-install.md)，自动安装含 QQ 音乐的博客和运行依赖，在宝塔/aaPanel 登记一个 yezi-blog 项目。安装后进入后台「设置 → 备份与恢复」恢复旧站数据。安装器只用于新环境；已有网站继续使用后台「同步 GitHub」。
+安装支持 Debian 11+、Ubuntu 22.04+，以及 Linux x86_64 / ARM64。GitHub 构建应用，服务器直接运行下载并校验过的原生包。内置 QQ 音乐与博客共用一个进程和回环端口。安装前预留 6 GiB 可用磁盘，内存与 swap 合计至少 1 GiB。
 
-支持 Debian 11+、Ubuntu 22.04+，以及 x86_64 / arm64。宝塔/aaPanel 需已有 Nginx、Node.js 版本管理器及新版 PM2 项目功能；Node 运行时、PM2 和编译依赖由安装器准备。建议至少预留 6 GiB 磁盘空间，内存与 swap 合计至少 2 GiB。
-
-将域名解析到新服务器后，在服务器 root 终端执行，替换 `example.com`：
+**无面板**。把域名解析到服务器，将命令中的 `example.com` 换成自己的域名：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/aluvien/yezi-blog/main/scripts/install.sh | bash -s -- --domain example.com --https --accept-acme-terms
+curl -fsSL https://raw.githubusercontent.com/aluvien/yezi-blog/main/scripts/install.sh | sudo bash -s -- --domain example.com --https --accept-acme-terms --yes
 ```
 
-该命令自动申请 HTTPS 证书，需公网 80/443 端口可达，并同意 [Let’s Encrypt 服务条款](https://letsencrypt.org/repository/)。如需由宝塔/aaPanel 管理证书，去掉 `--https --accept-acme-terms`，先完成 HTTP 安装，再按[说明](docs/one-command-install.md)配置 HTTPS。
+**宝塔、aaPanel**。先在软件商店安装 Nginx 和 Node.js 版本管理器。下载[最新版发布](https://github.com/aluvien/yezi-blog/releases/latest)中的 `yezi-native-panel.zip`，通过「第三方应用 → 导入插件」上传。在「叶子博客原生安装器」填写域名，点击安装。1Panel 暂未适配。
 
-默认目录为 `/www/wwwroot/example.com`，后台入口为 `/admin`。初始密码在安装完成时显示，也保存在博客 `.env.local` 的 `ADMIN_PASSWORD` 中。安装会保护已有目录和同名项目；中断后可用相同参数继续。
-
-迁移旧站时，进入后台「设置 → 备份与恢复」上传完整备份，或配置 WebDAV 并导入旧站恢复密钥。恢复保留新服务器的环境文件和 PM2 配置，Telegram、LLM、Apple 推送等密钥需对照备份配置补回。详见[安装、恢复流程与验证范围](docs/one-command-install.md)。
+**网页向导**。安装完成后打开 `/admin/setup`，用终端或面板显示的初始密码登录。可以新建站点，也可以上传本地完整备份或从 WebDAV 恢复。新装站点后续可在后台「同步 GitHub」，使用通过检查的原生发布包更新。见[完整安装和恢复步骤](docs/one-command-install.md)。
 
 ## 本地开发
 

@@ -1,9 +1,14 @@
 """Run with python3 -m unittest discover -s tests -p install_test.py."""
+import hashlib
 import importlib.util
 import json
 import os
+import sys
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import tarfile
 import tempfile
 import unittest
 from io import BytesIO
@@ -16,6 +21,11 @@ SPEC.loader.exec_module(install)
 PANEL_SPEC = importlib.util.spec_from_file_location('yezi_panel', Path(__file__).resolve().parents[1] / 'scripts/install/panel.py')
 panel = importlib.util.module_from_spec(PANEL_SPEC)
 PANEL_SPEC.loader.exec_module(panel)
+PLUGIN_SPEC = importlib.util.spec_from_file_location(
+    'yezi_native_main', Path(__file__).resolve().parents[1] / 'scripts/install/panel-plugin/yezi_native_main.py')
+plugin = importlib.util.module_from_spec(PLUGIN_SPEC)
+PLUGIN_SPEC.loader.exec_module(plugin)
+
 
 
 class InstallerTests(unittest.TestCase):
@@ -75,6 +85,71 @@ class InstallerTests(unittest.TestCase):
         (self.root / install.RECEIPT).write_text(json.dumps(state))
         self.assertEqual(self.read(), state)
 
+    def test_native_package_checks_checksum_arch_and_commit_before_promotion(self):
+        self.root.mkdir()
+        source = self.base / 'source'
+        (source / '.next').mkdir(parents=True)
+        (source / 'node_modules').mkdir()
+        manifest = source / '.next/native-install.json'
+        archive = self.base / 'yezi-blog-linux-x64.tar.gz'
+        sums = self.base / 'SHA256SUMS'
+        commit = 'a' * 40
+        probe = []
+
+        def pack(checksum, arch):
+            manifest.write_text(json.dumps({'commit': commit, 'arch': arch, 'abi': '127'}))
+            with tarfile.open(archive, 'w:gz') as bundle:
+                for directory in ('.next', 'node_modules'):
+                    bundle.add(source / directory, arcname=directory)
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            sums.write_text((digest if checksum else '0' * 64) + f'  {archive.name}\n')
+
+        def run(args, **options):
+            if args[0] == 'curl':
+                self.assertIn(f'/native-{commit}/', args[-3])
+                shutil.copyfile(self.base / Path(args[-3]).name, args[-1])
+            elif args[0] == 'tar':
+                subprocess.run(args, check=True)
+            elif args[1] == '-p':
+                return '127'
+            elif args[1] == '-e':
+                probe.append(options['cwd'])
+            else:
+                self.fail(args)
+            return ''
+
+        with patch.object(install, 'artifact_name', return_value=(archive.name, 'x64')), patch.object(install, 'run', side_effect=run):
+            for checksum, arch, error in ((False, 'x64', 'SHA-256'), (True, 'arm64', 'ABI 不匹配')):
+                pack(checksum, arch)
+                with self.assertRaisesRegex(install.InstallError, error):
+                    install.install_native_artifact(self.root, 'native-' + commit, Path('/usr'), {})
+                self.assertFalse((self.root / '.next').exists())
+                self.assertFalse(probe)
+            pack(True, 'x64')
+            install.install_native_artifact(self.root, 'native-' + commit, Path('/usr'), {})
+            self.assertEqual(len(probe), 1)
+            self.assertTrue((self.root / '.next/native-install.json').is_file())
+            self.assertTrue((self.root / 'node_modules').is_dir())
+
+    def test_panel_requires_login_and_per_session_nonce(self):
+        payload = SimpleNamespace(domain='blog.example.com', port='3030', https='1', nonce='nonce')
+        panel_api = plugin.yezi_native_main()
+        session = {}
+        with patch.dict(sys.modules, {'BTPanel': SimpleNamespace(session=session)}):
+            self.assertFalse(panel_api.get_install_status(payload)['status'])
+            self.assertFalse(panel_api.start_install(payload)['status'])
+            session['login'] = True
+            self.assertFalse(panel_api.start_install(payload)['status'])
+            self.assertFalse(panel_api.reveal_initial_password(payload)['status'])
+            session[plugin.SESSION_KEY] = 'nonce'
+            self.assertIs(plugin.authorized(payload), session)
+            self.assertEqual(plugin.install_spec(payload.domain, payload.port, payload.https),
+                             {'domain': 'blog.example.com', 'port': 3030, 'https': True})
+            for domain, port, https in (('https://x.example', '3030', '1'),
+                                        ('x.example', '../3030', '1'), ('x.example', '3030', 'true')):
+                with self.assertRaises(ValueError):
+                    plugin.install_spec(domain, port, https)
+
     def test_private_write_and_symlink_refusal(self):
         target = self.base / '.env.local'
         install.atomic_write(target, 'secret')
@@ -89,7 +164,7 @@ class InstallerTests(unittest.TestCase):
         node = Path('/www/server/nodejs/v22.23.3')
         first = dict(line.split('=', 1) for line in install.environment_file(self.root, 'test.example', 3031, node, True).splitlines())
         second = dict(line.split('=', 1) for line in install.environment_file(self.root, 'test.example', 3031, node, True).splitlines())
-        for key in ('ADMIN_PASSWORD', 'DATA_BACKUP_KEY', 'QQ_MUSIC_SIGNING_KEY'):
+        for key in ('ADMIN_PASSWORD', 'DATA_BACKUP_KEY', 'QQ_MUSIC_SIGNING_KEY', 'NEXT_SERVER_ACTIONS_ENCRYPTION_KEY'):
             self.assertNotEqual(first[key], second[key])
         self.assertEqual(first['BLOG_DB_PATH'], str(self.root / 'data/blog.db'))
         self.assertEqual(first['PM2_HOME'], '/root/.pm2')

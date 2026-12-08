@@ -1,3 +1,6 @@
+import path from "node:path";
+import os from "node:os";
+import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import http from "node:http";
 
@@ -121,9 +124,16 @@ test("custom WebDAV settings, connection test, encrypted backup and verified one
   await expect(panel.getByText("恢复预览 · 校验通过")).toBeVisible({ timeout: 25_000 });
   await expect(panel.getByRole("button", { name: "确认恢复数据库与文件", exact: true })).toBeDisabled();
   await panel.getByLabel("填写“恢复数据”确认覆盖").fill("恢复数据");
-  const applied = page.waitForResponse(response => response.url().endsWith("/backups/cloud/restore") && response.request().method() === "POST");
-  await panel.getByRole("button", { name: "确认恢复数据库与文件", exact: true }).click();
-  const result = await applied; expect(result.status()).toBe(200);
+  const setupMarker = path.join(os.tmpdir(), "yezi-blog-playwright", ".yezi-setup-pending");
+  fs.writeFileSync(setupMarker, "pending\n");
+  try {
+    const applied = page.waitForResponse(response => response.url().endsWith("/backups/cloud/restore") && response.request().method() === "POST");
+    await panel.getByRole("button", { name: "确认恢复数据库与文件", exact: true }).click();
+    const result = await applied; expect(result.status()).toBe(200);
+    expect(fs.existsSync(setupMarker)).toBe(false);
+  } finally {
+    fs.rmSync(setupMarker, { force: true });
+  }
   await expect(panel.getByText(/数据恢复完成/)).toBeVisible();
   expect((await page.request.get("/api/admin/v1/backups/cloud")).status()).toBe(401);
   await login(page);
