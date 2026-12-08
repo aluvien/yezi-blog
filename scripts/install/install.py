@@ -232,12 +232,14 @@ def certbot_wait_code(output):
         return 25
     if re.search(r'type:\s*dns\b|error:.*:dns\b|nxdomain|no valid (?:a|aaaa|ip addresses)|looking up (?:a|aaaa)\b', output):
         return 21
-    if re.search(r'type:\s*connection\b|error:.*:connection\b|timeout during connect|connection refused', output):
+    if re.search(r'type:\s*connection\b|error:.*:connection\b|timeout during connect', output):
         return 22
     if re.search(r'type:\s*unauthorized\b|error:.*:unauthorized\b|invalid response from|incorrect validation certificate', output):
         return 23
-    if re.search(r'acme-v02.*(?:getaddrinfo|name resolution)|connectionerror|readtimeout|temporary failure in name resolution', output):
+    if re.search(r'httpsconnectionpool|connectionerror|readtimeout|temporary failure in name resolution', output):
         return 28
+    if 'connection refused' in output:
+        return 22
     return 27
 
 

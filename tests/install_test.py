@@ -214,6 +214,7 @@ class InstallerTests(unittest.TestCase):
             'CAA record for test.example prevents issuance': 25,
             'Unknown error from the certificate client': 27,
             'ReadTimeout contacting the ACME directory': 28,
+            "HTTPSConnectionPool(host='acme-v02.api.letsencrypt.org', port=443): Connection refused": 28,
         }
         for output, code in samples.items():
             with self.subTest(code=code), patch.object(install.subprocess, 'run', return_value=SimpleNamespace(
