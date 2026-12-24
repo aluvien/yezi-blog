@@ -51,13 +51,18 @@ function MomentComments({ id, authorName, authorAvatar, authorAvatarNoBorder, is
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/moments/${id}/comments`, { signal: controller.signal, cache: "no-store" })
-      .then(response => {
+    // Strict Mode can discard the first mount before this microtask runs.
+    queueMicrotask(async () => {
+      if (controller.signal.aborted) return;
+      try {
+        const response = await fetch(`/api/moments/${id}/comments`, { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error("无法读取评论");
-        return response.json();
-      })
-      .then(data => { if (!controller.signal.aborted) setComments(data); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+        const data: CommentItem[] = await response.json();
+        if (!controller.signal.aborted) setComments(data);
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    });
     return () => controller.abort();
   }, [id, revision]);
 
