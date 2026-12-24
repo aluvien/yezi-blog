@@ -2,6 +2,7 @@ import type { FeedCard } from "@/lib/mobile-feed";
 import type { Work } from "@/lib/db/types";
 import { ClassicHomeFeed } from "@/components/site/ClassicHomeFeed";
 import { renderMarkdown, renderMarkdownInline } from "@/lib/markdown";
+import { HomeHeroImage } from "@/components/site/SiteImage";
 
 /*
  * Classic layout adapted from cxro (Copyright cxro), licensed under MIT.
@@ -20,9 +21,7 @@ export function ClassicHome({ items, siteName, heroSrc, homeIntro, homeMore, hom
     <>
       <h1 className="sr-only">{siteName}</h1>
       {hero ? <div className="hero">
-        {/* The reference theme intentionally uses a plain, cover-cropped hero image. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={hero} alt={`${siteName} theme preview`} loading="eager" />
+        <HomeHeroImage src={hero} alt={`${siteName} theme preview`} />
       </div> : null}
       {introHtml || moreHtml ? <div className="intro intro--serif classic-home-markdown">
         {introHtml ? <div className="intro__lead" dangerouslySetInnerHTML={{ __html: introHtml }} /> : null}

@@ -8,7 +8,6 @@ import { deployedBuildCommit } from "@/lib/deploy-build";
 import { getCachedSiteSettings } from "@/lib/server-data";
 import { normalizeDarkMode, normalizeLayoutTheme, normalizePalette } from "@/lib/theme";
 import "./globals.css";
-import "aplayer/dist/APlayer.min.css";
 import { siteSearchDescription } from "@/lib/seo";
 
 // 让主样式里的导航和高频字先参与排版，其余字形表异步注册，按需下载分片。

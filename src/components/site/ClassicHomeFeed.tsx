@@ -12,6 +12,7 @@ import { MomentBodySegment } from "@/components/site/MomentBodySegment";
 import { MusicEmbed } from "@/components/site/MusicEmbed";
 import { LightboxOverlay } from "@/components/site/ImageLightbox";
 import { SiteImage } from "@/components/site/SiteImage";
+import { homeThumbnailSizes } from "@/lib/home-responsive-image";
 import { PUBLIC_ROUTES } from "@/lib/site-navigation";
 import { momentImageCropStyle, momentImageFrameStyle, parseMomentImageCrops } from "@/lib/moment-image-crops";
 
@@ -35,7 +36,7 @@ function PostCard({ item }: { item: Extract<FeedCard, { type: "post" }> }) {
   );
 }
 
-function MomentCard({ item, authorName, authorAvatar }: { item: Extract<FeedCard, { type: "moment" }>; authorName: string; authorAvatar?: string }) {
+function MomentCard({ item, authorName, authorAvatar, preloadSingle }: { item: Extract<FeedCard, { type: "moment" }>; authorName: string; authorAvatar?: string; preloadSingle: boolean }) {
   const moment = item.value;
   const router = useRouter();
   const images = useMemo(() => parseMomentImages(moment).slice(0, 9), [moment]);
@@ -48,13 +49,13 @@ function MomentCard({ item, authorName, authorAvatar }: { item: Extract<FeedCard
   const imageContent = images.length > 0 ? (
           <div className={`bit-media ${images.length === 1 ? "bit-media--single" : "bit-media--grid"}`}>
             {images.length === 1 ? (
-              <button type="button" className="bit-media-item bit-media-item--single" style={crops[images[0]] ? { position: "relative", aspectRatio: String(crops[images[0]].aspectRatio ?? crops[images[0]].originalAspectRatio ?? 1), overflow: "hidden" } : undefined} onClick={() => setLightboxIndex(0)} aria-label="查看图片预览"><SiteImage src={images[0]} alt="" {...(crops[images[0]] ? { fill: true, style: { ...momentImageCropStyle(crops[images[0]]), objectFit: "cover" as const } } : { width: 800, height: 600 })} /></button>
+              <button type="button" className="bit-media-item bit-media-item--single" style={crops[images[0]] ? { position: "relative", aspectRatio: String(crops[images[0]].aspectRatio ?? crops[images[0]].originalAspectRatio ?? 1), overflow: "hidden" } : undefined} onClick={() => setLightboxIndex(0)} aria-label="查看图片预览"><SiteImage src={images[0]} alt="" sizes={homeThumbnailSizes(1, crops[images[0]])} preloadMedia={preloadSingle ? "(max-width: 640px)" : undefined} {...(crops[images[0]] ? { fill: true, style: { ...momentImageCropStyle(crops[images[0]]), objectFit: "cover" as const } } : { width: 800, height: 600 })} /></button>
             ) : (
               <div className="bit-media-grid bit-media-grid--balanced">{imageGroups.flatMap((row, rowIndex) => {
                 const startIndex = imageGroups.slice(0, rowIndex).reduce((sum, group) => sum + group.length, 0);
                 return row.map((src, columnIndex) => {
                   const imageIndex = startIndex + columnIndex;
-                  return <button key={`${src}-${imageIndex}`} type="button" className={`bit-media-item ${row.length === 3 ? "bit-media-item--third" : "bit-media-item--half"}`} style={momentImageFrameStyle(crops[src])} onClick={() => setLightboxIndex(imageIndex)} aria-label={`图片 ${imageIndex + 1}`}><SiteImage src={src} alt="" fill sizes="(max-width: 640px) 33vw, 320px" style={momentImageCropStyle(crops[src])} /></button>;
+                  return <button key={`${src}-${imageIndex}`} type="button" className={`bit-media-item ${row.length === 3 ? "bit-media-item--third" : "bit-media-item--half"}`} style={momentImageFrameStyle(crops[src])} onClick={() => setLightboxIndex(imageIndex)} aria-label={`图片 ${imageIndex + 1}`}><SiteImage src={src} alt="" fill sizes={homeThumbnailSizes(row.length === 3 ? 3 : 2, crops[src])} style={momentImageCropStyle(crops[src])} /></button>;
                 });
               })}</div>
             )}
@@ -167,9 +168,9 @@ export function ClassicHomeFeed({ items, authorName, authorAvatar }: { items: Fe
 
   return (
     <div ref={feed} className="classic-home-feed">
-      {items.map((item) => item.type === "post"
+      {items.map((item, index) => item.type === "post"
         ? <PostCard key={`post-${item.value.id}`} item={item} />
-        : <MomentCard key={`moment-${item.value.id}`} item={item} authorName={authorName} authorAvatar={authorAvatar} />)}
+        : <MomentCard key={`moment-${item.value.id}`} item={item} authorName={authorName} authorAvatar={authorAvatar} preloadSingle={index === 0 && (item.value.image_placement === "top" || item.value.content.length < 200)} />)}
     </div>
   );
 }

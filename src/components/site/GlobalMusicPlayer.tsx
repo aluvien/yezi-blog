@@ -463,7 +463,7 @@ export function GlobalMusicPlayer({
 
     async function boot() {
       try {
-        const mod = await import("aplayer");
+        const mod = await import("./aplayer-runtime");
         if (disposed || !hostRef.current) return;
         const APlayer = mod.default;
         const defaultRandom = Boolean(defaultSpec && defaultSpec.type !== "song" && defaultSpec.shuffle);

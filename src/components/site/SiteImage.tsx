@@ -1,8 +1,10 @@
 "use client";
 
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import { useState, type CSSProperties } from "react";
+import { preload } from "react-dom";
 import imageLoader from "@/lib/image-loader";
+import { canOptimizeHomeHero, HOME_HERO_SIZES } from "@/lib/home-responsive-image";
 
 type SiteImageProps = {
   src: string;
@@ -15,6 +17,7 @@ type SiteImageProps = {
   quality?: number;
   priority?: boolean;
   loading?: "lazy" | "eager";
+  preloadMedia?: string;
   style?: CSSProperties;
 };
 
@@ -39,6 +42,7 @@ export function SiteImage({
   quality = 72,
   priority = false,
   loading,
+  preloadMedia,
   style,
 }: SiteImageProps) {
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
@@ -60,47 +64,33 @@ export function SiteImage({
     setFailedSrc(src);
   };
 
-  if (isLocalImage(src) && !failed) {
-    if (fill) {
-      return (
-        <Image
-          src={src}
-          alt={alt}
-          loader={imageLoader}
-          fill
-          sizes={sizes}
-          quality={quality}
-          preload={priority}
-          loading={resolvedLoading}
-          decoding="async"
-          className={imageClassName}
-          style={style}
-          onLoad={handleLoaded}
-          onError={handleError}
-        />
-      );
-    }
-    return (
-      <Image
-        src={src}
-        alt={alt}
-        loader={imageLoader}
-        width={width ?? 1200}
-        height={height ?? 800}
-        sizes={sizes}
-        quality={quality}
-        preload={priority}
-        loading={resolvedLoading}
-        decoding="async"
-        className={imageClassName}
-        style={style}
-        onLoad={handleLoaded}
-        onError={handleError}
-      />
-    );
+  const preloadProps = preloadMedia && isLocalImage(src) && !failed
+    ? getImageProps({ src, alt, loader: imageLoader, sizes, quality, ...(fill ? { fill: true as const } : { width: width ?? 1200, height: height ?? 800 }) }).props
+    : null;
+  if (preloadMedia && !failed) {
+    preload(preloadProps?.src ?? src, {
+      as: "image", media: preloadMedia, fetchPriority: "high",
+      imageSrcSet: preloadProps?.srcSet, imageSizes: preloadProps?.sizes,
+    });
   }
 
-  return (
+  return isLocalImage(src) && !failed ? (
+    <Image
+      src={src}
+      alt={alt}
+      loader={imageLoader}
+      {...(fill ? { fill: true as const } : { width: width ?? 1200, height: height ?? 800 })}
+      sizes={sizes}
+      quality={quality}
+      preload={priority}
+      loading={resolvedLoading}
+      decoding="async"
+      className={imageClassName}
+      style={style}
+      onLoad={handleLoaded}
+      onError={handleError}
+    />
+  ) : (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={renderedSrc}
@@ -114,5 +104,17 @@ export function SiteImage({
       onLoad={handleLoaded}
       onError={handleError}
     />
+  );
+}
+
+export function HomeHeroImage({ src, alt }: { src: string; alt: string }) {
+  const responsive = canOptimizeHomeHero(src)
+    ? getImageProps({ src, alt, loader: imageLoader, width: 1920, height: 720, sizes: HOME_HERO_SIZES, quality: 75 }).props
+    : null;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const optimized = responsive && failedSrc !== src ? responsive : null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={optimized?.src ?? src} srcSet={optimized?.srcSet} sizes={optimized?.sizes} alt={alt} loading="eager" fetchPriority="high" onError={() => { if (optimized) setFailedSrc(src); }} />
   );
 }
