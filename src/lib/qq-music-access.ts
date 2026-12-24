@@ -19,16 +19,19 @@ export function extractMusicSpecs(text: string): MusicSpec[] {
   return [...unique.values()];
 }
 
-function publicMusicSpecs(): MusicSpec[] {
+/**
+ * All accepted references contain this exact case-sensitive ASCII prefix.
+ * Filter in SQLite before materializing a row, then process matches one by one.
+ * Keep UNION ALL order and the existing parser/deduplication semantics.
+ */
+function scanMusicSpecs(publishedOnly: boolean): MusicSpec[] {
+  const postVisibility = publishedOnly ? "status = 'published' AND " : "";
   const rows = db.prepare(`
-    SELECT content AS value FROM posts WHERE status = 'published'
-    UNION ALL SELECT content AS value FROM moments
-    UNION ALL SELECT value FROM site_settings WHERE key IN ('about_content', 'default_music')
-  `).all() as Array<{ value: string }>;
-  return collectMusicSpecs(rows);
-}
-
-function collectMusicSpecs(rows: Array<{ value: string }>): MusicSpec[] {
+    SELECT content AS value FROM posts WHERE ${postVisibility}instr(content, 'qqvip:') > 0
+    UNION ALL SELECT content AS value FROM moments WHERE instr(content, 'qqvip:') > 0
+    UNION ALL SELECT value FROM site_settings
+      WHERE key IN ('about_content', 'default_music') AND instr(value, 'qqvip:') > 0
+  `).iterate() as IterableIterator<{ value: string }>;
   const unique = new Map<string, MusicSpec>();
   for (const row of rows) {
     for (const spec of extractMusicSpecs(row.value ?? "")) unique.set(`${spec.type}:${spec.id}`, spec);
@@ -40,7 +43,7 @@ function accessKeys(): Set<string> {
   const state = globalThis as AccessGlobal;
   const cached = state.__yeziQQAccess;
   if (cached && cached.expiresAt > Date.now()) return cached.keys;
-  const keys = new Set(publicMusicSpecs().map((spec) => `${spec.type}:${spec.id}`));
+  const keys = new Set(scanMusicSpecs(true).map((spec) => `${spec.type}:${spec.id}`));
   state.__yeziQQAccess = { expiresAt: Date.now() + ACCESS_CACHE_MS, keys };
   return keys;
 }
@@ -67,22 +70,12 @@ export function isPublicQQMusicAudio(mid: string): boolean {
 
 /** 所有已保存内容中的歌曲来源；草稿也保留，避免未来发布时重复请求 QQ 音乐。 */
 export function listReferencedQQMusicSongIds(): Set<string> {
-  const rows = db.prepare(`
-    SELECT content AS value FROM posts
-    UNION ALL SELECT content AS value FROM moments
-    UNION ALL SELECT value FROM site_settings WHERE key IN ('about_content', 'default_music')
-  `).all() as Array<{ value: string }>;
-  return new Set(collectMusicSpecs(rows).flatMap((spec) => spec.type === "song" ? [spec.id] : []));
+  return new Set(scanMusicSpecs(false).flatMap((spec) => spec.type === "song" ? [spec.id] : []));
 }
 
 /** 所有已保存内容中的歌单来源；供持久化歌单快照清理使用。 */
 export function listReferencedQQMusicPlaylistIds(): Set<string> {
-  const rows = db.prepare(`
-    SELECT content AS value FROM posts
-    UNION ALL SELECT content AS value FROM moments
-    UNION ALL SELECT value FROM site_settings WHERE key IN ('about_content', 'default_music')
-  `).all() as Array<{ value: string }>;
-  return new Set(collectMusicSpecs(rows).flatMap((spec) => spec.type === "playlist" ? [spec.id] : []));
+  return new Set(scanMusicSpecs(false).flatMap((spec) => spec.type === "playlist" ? [spec.id] : []));
 }
 
 function lyricSecret(): Buffer {

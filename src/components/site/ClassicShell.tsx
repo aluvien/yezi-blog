@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { ChironStyles } from "@/components/ChironStyles";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Book, BookOpen, Moon, Rss, Sun } from "lucide-react";
+import SiteRouteLoading from "@/components/site/SiteRouteLoading";
+import { useSiteInternalLinks } from "@/components/site/useSiteInternalLinks";
 import { SiteSearch } from "@/components/site/SiteSearch";
 import { CLASSIC_NAV_ITEMS, PUBLIC_ROUTES, getPublicSection, isPublicNavActive, isPublicPostDetailPath } from "@/lib/site-navigation";
 
 type ClassicShellProps = {
   children: React.ReactNode;
-  siteSettings: Record<string, string>;
+  siteName: string;
+  footerText: string;
   sidebarIntroHtml?: string;
 };
 
@@ -28,8 +32,11 @@ function getServerThemeSnapshot() {
 }
 
 /* Classic layout attribution is source-only; see LICENSES/cxro-classic-theme-MIT.txt. */
-export function ClassicShell({ children, siteSettings, sidebarIntroHtml = "" }: ClassicShellProps) {
-  const pathname = usePathname();
+export function ClassicShell({ children, siteName, footerText, sidebarIntroHtml = "" }: ClassicShellProps) {
+  const currentPath = usePathname();
+  const { returningHome, openHome } = useSiteInternalLinks();
+  const pendingHome = returningHome && currentPath !== PUBLIC_ROUTES.home;
+  const pathname = pendingHome ? PUBLIC_ROUTES.home : currentPath;
   const darkTheme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
   const themeLabel = darkTheme ? "日间模式" : "夜间模式";
   const isHome = pathname === "/";
@@ -40,8 +47,6 @@ export function ClassicShell({ children, siteSettings, sidebarIntroHtml = "" }: 
   const reading = readingState.path === pathname
     && readingState.active
     && (typeof document === "undefined" || document.body.dataset.reading === "immersive");
-  const siteName = siteSettings.site_name?.trim() || "Whono";
-  const footerText = siteSettings.footer_text?.trim() || "认真写字，也认真生活。";
   const year = new Date().getFullYear();
   const articlePath = isPublicPostDetailPath(pathname);
   const publicSection = getPublicSection(pathname);
@@ -111,10 +116,16 @@ export function ClassicShell({ children, siteSettings, sidebarIntroHtml = "" }: 
 
   return (
     <>
+      {(pathname === PUBLIC_ROUTES.search || publicSection === "references" || pathname.startsWith("/categories/")) && <ChironStyles />}
       <a className="skip-link" href="#content">跳到内容</a>
       <div className="shell" data-sidebar-divider="default">
       <aside id="site-sidebar" className="sidebar">
-        <Link className="sidebar__title sidebar__title--site" href="/" aria-label={`${siteName} 首页`}>
+        <Link className="sidebar__title sidebar__title--site" href="/" aria-label={`${siteName} 首页`}
+          onNavigate={(event) => {
+            if (currentPath === PUBLIC_ROUTES.home) return;
+            event.preventDefault();
+            openHome(PUBLIC_ROUTES.home);
+          }}>
           <span className="sidebar__title-text">{siteName}</span>
         </Link>
 
@@ -146,7 +157,8 @@ export function ClassicShell({ children, siteSettings, sidebarIntroHtml = "" }: 
       <div className="divider" aria-hidden="true" />
 
       <main id="content" className="content" tabIndex={-1}>
-        <div className="content__inner">
+        <div className="content__inner" data-home-pending={pendingHome || undefined}>
+          {pendingHome && <SiteRouteLoading />}
           {children}
           <footer className="site-footer"><span>© {year} {siteName}</span><span>{footerText || ""}</span></footer>
         </div>

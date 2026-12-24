@@ -103,24 +103,63 @@ try {
   if (!pageHtml.includes(`nonce=\"${nonce}\"`)) throw new Error("页面主题脚本或框架脚本未携带 CSP nonce");
 
   const fontManifest = JSON.parse(fs.readFileSync(path.join(root, "public/fonts/subsets/manifest.json"), "utf8"));
-  const font = fontManifest.files.find((file) => file.source === "noto-serif-sc-400-cjk-common.woff2");
-  if (!font) throw new Error("未找到正文中文字体分片");
-  const stylesheets = [...pageHtml.matchAll(/href="([^" ]+\.css(?:\?[^" ]*)?)"/g)];
-  const styles = await Promise.all(stylesheets.map(async ([, href]) => {
+  const font = fontManifest.files.find((file) => file.file.includes("noto-serif-sc-400-common-ui-"));
+  const extended = fontManifest.files.find((file) => file.source === "noto-serif-sc-400-cjk-ext.woff2");
+  if (!font || !extended) throw new Error("未找到正文中文字体分片");
+  const stylesheets = [...pageHtml.matchAll(/href="([^" ]+\.css(?:\?[^" ]*)?)"/g)].map(([, href]) => href);
+  const deferred = stylesheets.find((href) => /^\/fonts\/subsets\/faces-[0-9a-f]{12}\.css$/.test(href));
+  if (!deferred) throw new Error("缺少无脚本访问时使用的扩展字体样式");
+  const checkCache = (response) => {
+    const cache = response.headers.get("cache-control") ?? "";
+    if (!cache.includes("max-age=31536000") || !cache.includes("immutable")) {
+      throw new Error(`字体资源缓存策略不符 ${response.url}`);
+    }
+  };
+  const warmup = fs.readdirSync(path.join(root, "public/fonts/subsets"))
+    .find(name => /^warmup-[a-f0-9]{12}\.json$/.test(name));
+  if (!warmup) throw new Error("缺少字体后台缓存清单");
+  const planResponse = await fetch(`${baseUrl}/fonts/subsets/${warmup}`);
+  checkCache(planResponse);
+  const plan = await planResponse.json();
+  if (!plan.common.includes(font.file) || !plan.extended.includes(extended.file)) {
+    throw new Error("字体后台缓存清单不完整");
+  }
+  let hasUiFont = false;
+  for (const href of new Set(stylesheets)) {
     const response = await fetch(new URL(href, baseUrl));
     if (!response.ok) throw new Error(`页面样式加载失败：HTTP ${response.status}`);
-    return response.text();
-  }));
-  if (!styles.some((style) => style.includes(`/fonts/subsets/${font.file}`))) {
-    throw new Error("构建样式未包含中文字体分片");
+    const css = await response.text();
+    if (href === deferred) {
+      checkCache(response);
+      if (!css.includes(extended.file)) throw new Error("扩展字形样式缺少字体分片");
+    } else {
+      if (css.includes(extended.file)) throw new Error("首屏样式不应包含扩展字形");
+      if (css.includes(font.file)) hasUiFont = true;
+    }
   }
-  const fontResponse = await fetch(`${baseUrl}/fonts/subsets/${font.file}`);
-  const fontBytes = Buffer.from(await fontResponse.arrayBuffer());
-  if (!fontResponse.ok || fontBytes.toString("ascii", 0, 4) !== "wOF2" || fontBytes.length !== font.bytes) {
-    throw new Error(`standalone 中文字体分片不可用：HTTP ${fontResponse.status}`);
+  if (!hasUiFont) throw new Error("首屏样式缺少导航字体分片");
+  for (const file of [font, extended]) {
+    const response = await fetch(`${baseUrl}/fonts/subsets/${file.file}`);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (!response.ok || bytes.toString("ascii", 0, 4) !== "wOF2" || bytes.length !== file.bytes) {
+      throw new Error(`standalone 中文字体分片不可用 ${file.file}`);
+    }
+    checkCache(response);
   }
-  if (!fontResponse.headers.get("cache-control")?.includes("max-age=604800")) {
-    throw new Error("中文字体分片缺少预期缓存策略");
+
+  // A new installation starts with generic fonts. Verify the relocated package
+  // can generate and serve its own home fonts without a source tree or Python.
+  let homeFont;
+  for (let attempt = 0; attempt < 40 && !homeFont; attempt++) {
+    const body = await (await fetch(baseUrl + "/")).text();
+    homeFont = body.match(/\/fonts\/home\/[a-f0-9]{24}\/noto-serif-sc-400\.woff2/)?.[0];
+    if (!homeFont) await wait(100);
+  }
+  if (!homeFont) throw new Error(`首页字体生成失败\n${output.join("")}`);
+  const homeResponse = await fetch(baseUrl + homeFont);
+  checkCache(homeResponse);
+  if (!homeResponse.ok || Buffer.from(await homeResponse.arrayBuffer()).toString("ascii", 0, 4) !== "wOF2") {
+    throw new Error("首页字体文件不可用");
   }
 
   // Public HTTPS terminates at Nginx while Node speaks HTTP. Test the same

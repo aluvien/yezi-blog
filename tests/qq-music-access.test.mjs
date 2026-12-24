@@ -25,6 +25,7 @@ const {
   createLyricAuthorization,
   extractMusicSpecs,
   invalidateQQMusicAccessCache,
+  isPublicQQMusicAudio,
   isPublicQQMusicSpec,
   listReferencedQQMusicPlaylistIds,
   listReferencedQQMusicSongIds,
@@ -133,4 +134,61 @@ test("QQ music song and playlist metadata persists independently from playback U
   assert.ok(getQQMusicMetadata("PlaylistSong01"));
   assert.ok(getQQMusicPlaylistMetadata("MomentList01"));
   assert.equal(getQQMusicPlaylistMetadata("UnusedList01"), null);
+});
+
+
+test("streamed reference scan matches the original whole-row scan for all content sources", () => {
+  // Prefix filtering must match the case-sensitive parser even inside unusual
+  // but valid body text, including embedded NUL, markup and duplicate specs.
+  const texts = [
+    "普通文本没有音乐。" + "草".repeat(120_000),
+    "前缀\u0000qqvip:AfterNul01:song 后缀",
+    "标题🙂qqvip:EmojiList01:playlist:shuffle 多份 qqvip:RepeatId01:song",
+    "```music\nqqvip:RepeatId01:song\nqqvip:InCodeList01:playlist:random\n```",
+    "<span>qqvip:MarkupId01:song</span> qqvip:MixedCase01:song",
+    "QQVIP:Uppercase01:song QQvip:MixedPrefix01:song qqvip:short:song",
+    "符号 qqvip:AaAa:song，qqvip:ListTail99:playlist:meta-test",
+  ];
+  for (let i = 0; i < texts.length; i++) {
+    createPost({ title: `扫描样本 ${i}`, content: texts[i], status: i === 2 ? "draft" : "published" });
+  }
+  createMoment({ content: "qqvip:MomentCase01:song qqvip:MomentEdge01:playlist" });
+  setSiteSettings({
+    about_content: "简介 qqvip:SettingSong01:song",
+    default_music: "qqvip:SettingList01:playlist",
+  });
+
+  function oldScan(publishedOnly) {
+    const clause = publishedOnly ? "WHERE status = 'published'" : "";
+    const rows = db.prepare(`
+      SELECT content AS value FROM posts ${clause}
+      UNION ALL SELECT content AS value FROM moments
+      UNION ALL SELECT value FROM site_settings WHERE key IN ('about_content', 'default_music')
+    `).all();
+    const map = new Map();
+    for (const row of rows) {
+      for (const spec of extractMusicSpecs(row.value ?? "")) map.set(`${spec.type}:${spec.id}`, spec);
+    }
+    return [...map.values()];
+  }
+
+  const all = oldScan(false);
+  assert.deepEqual([...listReferencedQQMusicSongIds()], all.filter(s => s.type === "song").map(s => s.id));
+  assert.deepEqual([...listReferencedQQMusicPlaylistIds()], all.filter(s => s.type === "playlist").map(s => s.id));
+  const visible = new Set(oldScan(true).map(s => `${s.type}:${s.id}`));
+  invalidateQQMusicAccessCache();
+  for (const spec of all) {
+    assert.equal(isPublicQQMusicSpec(spec.type, spec.id), visible.has(`${spec.type}:${spec.id}`), spec.id);
+  }
+  for (const id of ["Uppercase01", "MixedPrefix01"]) assert.equal(isPublicQQMusicSpec("song", id), false);
+  assert.equal(isPublicQQMusicSpec("song", "AfterNul01"), true);
+  assert.equal(isPublicQQMusicSpec("playlist", "EmojiList01"), false);
+
+  upsertQQMusicPlaylistMetadata("MomentEdge01", 1, [{
+    mid: "EdgeSong01", name: "曲目", artist: "演唱者", cover: "",
+  }]);
+  assert.equal(isPublicQQMusicAudio("EdgeSong01"), true);
+  db.prepare("DELETE FROM moments WHERE content LIKE ?").run("%MomentEdge01%");
+  invalidateQQMusicAccessCache();
+  assert.equal(isPublicQQMusicAudio("EdgeSong01"), false);
 });

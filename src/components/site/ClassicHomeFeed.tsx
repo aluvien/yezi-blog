@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import type { FeedItem } from "@/lib/mobile-feed";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { FeedCard } from "@/lib/mobile-feed";
 import { formatDateOnly } from "@/lib/format";
 import { groupMomentImages, parseMomentImages } from "@/lib/moments";
 import { parsePostTags } from "@/lib/post-tags";
@@ -15,7 +15,7 @@ import { SiteImage } from "@/components/site/SiteImage";
 import { PUBLIC_ROUTES } from "@/lib/site-navigation";
 import { momentImageCropStyle, momentImageFrameStyle, parseMomentImageCrops } from "@/lib/moment-image-crops";
 
-function PostCard({ item }: { item: Extract<FeedItem, { type: "post" }> }) {
+function PostCard({ item }: { item: Extract<FeedCard, { type: "post" }> }) {
   const post = item.value;
   const tags = parsePostTags(post.category || "").slice(0, 3);
 
@@ -35,7 +35,7 @@ function PostCard({ item }: { item: Extract<FeedItem, { type: "post" }> }) {
   );
 }
 
-function MomentCard({ item, authorName, authorAvatar }: { item: Extract<FeedItem, { type: "moment" }>; authorName: string; authorAvatar?: string }) {
+function MomentCard({ item, authorName, authorAvatar }: { item: Extract<FeedCard, { type: "moment" }>; authorName: string; authorAvatar?: string }) {
   const moment = item.value;
   const router = useRouter();
   const images = useMemo(() => parseMomentImages(moment).slice(0, 9), [moment]);
@@ -103,9 +103,70 @@ function MomentCard({ item, authorName, authorAvatar }: { item: Extract<FeedItem
   );
 }
 
-export function ClassicHomeFeed({ items, authorName, authorAvatar }: { items: FeedItem[]; authorName: string; authorAvatar?: string }) {
+export function ClassicHomeFeed({ items, authorName, authorAvatar }: { items: FeedCard[]; authorName: string; authorAvatar?: string }) {
+  const feed = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const initial = document.getElementById("home-font-start");
+    // The server-rendered feed already has a pre-hydration observer. Keep it
+    // in control until load; removing its rules to measure can start downloads.
+    if (initial) {
+      if (!initial.textContent) initial.remove();
+      else window.addEventListener("load", () => initial.remove(), { once: true });
+      return () => initial.remove();
+    }
+    if (!feed.current || !window.IntersectionObserver) return;
+    const cards = Array.from(feed.current.children);
+    const pending = cards.filter(card => {
+      const bounds = card.getBoundingClientRect();
+      return bounds.top > innerHeight + 120 || bounds.bottom < -120;
+    });
+    if (!pending.length) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.removeAttribute("data-defer-font");
+        observer.unobserve(entry.target);
+      }
+    }, { rootMargin: "120px 0px" });
+    for (const card of pending) {
+      card.setAttribute("data-defer-font", "");
+      observer.observe(card);
+    }
+    const release = () => {
+      observer.disconnect();
+      for (const card of pending) card.removeAttribute("data-defer-font");
+    };
+    let disposed = false;
+    const loaded = () => { void document.fonts.ready.then(() => { if (!disposed) release(); }); };
+    if (document.readyState === "complete") loaded();
+    else window.addEventListener("load", loaded, { once: true });
+    return () => {
+      disposed = true;
+      window.removeEventListener("load", loaded);
+      release();
+    };
+  }, [items]);
+
+  useEffect(() => {
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    const loaded = () => {
+      void import("@/lib/font-warmup").then(({ startFontWarmup }) => {
+        if (!disposed) stop = startFontWarmup();
+      }).catch(() => { /* Navigation and reading work without speculative downloads. */ });
+    };
+    if (document.readyState === "complete") loaded();
+    else window.addEventListener("load", loaded, { once: true });
+    return () => {
+      disposed = true;
+      window.removeEventListener("load", loaded);
+      stop?.();
+    };
+  }, []);
+
   return (
-    <div className="classic-home-feed">
+    <div ref={feed} className="classic-home-feed">
       {items.map((item) => item.type === "post"
         ? <PostCard key={`post-${item.value.id}`} item={item} />
         : <MomentCard key={`moment-${item.value.id}`} item={item} authorName={authorName} authorAvatar={authorAvatar} />)}

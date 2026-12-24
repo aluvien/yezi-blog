@@ -1,6 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ClassicBitsToolbar } from "@/components/site/ClassicBitsToolbar";
+import { Comments, type CommentItem } from "@/components/site/Comments";
+import { useMomentFeed } from "@/components/site/useMomentFeed";
+import type { MomentFeedPage } from "@/lib/moment-feed";
 import type { Moment } from "@/lib/db";
 import { groupMomentImages, parseMomentImages, parseMomentTags } from "@/lib/moments";
 import { foldedMomentMusic, splitMomentContent } from "@/lib/music";
@@ -13,15 +17,60 @@ import { LightboxOverlay } from "@/components/site/ImageLightbox";
 import { SiteImage } from "@/components/site/SiteImage";
 import { parseMomentImageCrops, momentImageCropStyle } from "@/lib/moment-image-crops";
 
-export function ClassicBitsList({ moments, authorName, authorAvatar, commentCounts = {}, commentSections = [], showInteractions = true, showComments = true }: { moments: Moment[]; authorName: string; authorAvatar?: string; commentCounts?: Record<string, number>; commentSections?: React.ReactNode[]; showInteractions?: boolean; showComments?: boolean }) {
+type CardOptions = {
+  authorName: string;
+  authorAvatar?: string;
+  authorAvatarNoBorder: boolean;
+  showComments: boolean;
+  isAuthorized: boolean;
+};
+
+export function ClassicBitsList({ initial, years, ...options }: CardOptions & { initial: MomentFeedPage; years: string[] }) {
+  const { page, list, filter, changeFilter, failed, retry } = useMomentFeed(initial);
   return (
-    <div id="bits-list">
-      {moments.map((moment, index) => <ClassicBitCard key={moment.id} moment={moment} authorName={authorName} authorAvatar={authorAvatar} prioritize={index === 0} commentCount={commentCounts[String(moment.id)] ?? 0} commentSection={commentSections[index]} showInteractions={showInteractions} showComments={showComments} />)}
-    </div>
+    <>
+      <ClassicBitsToolbar years={years} count={page.total} isAuthorized={options.isAuthorized} filter={filter} onFilter={changeFilter} />
+      <div id="bits-list" ref={list}>
+        {page.items.map((moment, index) => (
+          <ClassicBitCard key={moment.id} moment={moment} prioritize={index === 0} commentCount={moment.commentCount} {...options} />
+        ))}
+      </div>
+      {failed && <button type="button" onClick={retry}>加载失败，点击重试</button>}
+    </>
   );
 }
 
-function ClassicBitCard({ moment, authorName, authorAvatar, prioritize, commentCount, commentSection, showInteractions, showComments }: { moment: Moment; authorName: string; authorAvatar?: string; prioritize: boolean; commentCount: number; commentSection?: React.ReactNode; showInteractions: boolean; showComments: boolean }) {
+function MomentComments({ id, authorName, authorAvatar, authorAvatarNoBorder, isAuthorized }: Omit<CardOptions, "showComments"> & { id: number }) {
+  const [comments, setComments] = useState<CommentItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  function reload() {
+    setFailed(false);
+    setRevision(value => value + 1);
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/moments/${id}/comments`, { signal: controller.signal, cache: "no-store" })
+      .then(response => {
+        if (!response.ok) throw new Error("无法读取评论");
+        return response.json();
+      })
+      .then(data => { if (!controller.signal.aborted) setComments(data); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [id, revision]);
+
+  if (failed) return <button type="button" onClick={reload}>评论加载失败，点击重试</button>;
+  if (!comments) return <span role="status">正在加载评论…</span>;
+  return <Comments targetType="moment" targetId={id} comments={comments} isAdmin={isAuthorized} authorName={authorName}
+    authorAvatar={authorAvatar} authorAvatarNoBorder={authorAvatarNoBorder} onReplied={reload} />;
+}
+
+function ClassicBitCard({ moment, prioritize, commentCount, showComments, ...author }: CardOptions & {
+  moment: Moment; prioritize: boolean; commentCount: number;
+}) {
+  const { authorName, authorAvatar } = author;
   const images = useMemo(() => parseMomentImages(moment).slice(0, 9), [moment]);
   const imageGroups = useMemo(() => groupMomentImages(images), [images]);
   const crops = useMemo(() => parseMomentImageCrops(moment.image_crops, images), [moment.image_crops, images]);
@@ -82,11 +131,11 @@ function ClassicBitCard({ moment, authorName, authorAvatar, prioritize, commentC
           </div>
         ) : null}
         <time className="classic-bit-card__date" dateTime={moment.created_at}>{formatDate(moment.created_at)}</time>
-        {showInteractions && showComments ? <div className="classic-bit-card__meta-actions">
+        {showComments ? <div className="classic-bit-card__meta-actions">
           <button type="button" className="classic-bit-card__comment" onClick={() => setCommentsOpen((value) => !value)} aria-expanded={commentsOpen} aria-label={commentCount > 0 ? `查看 ${commentCount} 条评论` : "写下评论"}>评论{commentCount > 0 ? ` ${commentCount}` : ""}</button>
         </div> : null}
       </div>
-      {showComments && commentsOpen && commentSection ? <div className="classic-bit-comments">{commentSection}</div> : null}
+      {showComments && commentsOpen ? <div className="classic-bit-comments"><MomentComments id={moment.id} {...author} /></div> : null}
       {lightboxIndex !== null ? <LightboxOverlay images={images.map((src) => ({ src, alt: "" }))} index={lightboxIndex} onIndexChange={setLightboxIndex} onClose={() => setLightboxIndex(null)} /> : null}
     </article>
   );

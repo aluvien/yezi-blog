@@ -73,6 +73,8 @@ const nextConfig: NextConfig = {
   // Server Actions 同源校验（origin vs host）失败、后台所有保存操作报
   // "Invalid Server Actions request"。显式放行站点域名。
   experimental: {
+    // 小型主机按访问加载路由，避免启动时就装入全部后台、导出和维护模块。
+    preloadEntriesOnStart: false,
     // 文件本体最多 20 MiB，Route Handler 允许 1 MiB multipart 开销；
     // Proxy/Nginx 再留 1 MiB，并由 Nginx 在公开入口稳定返回 413。
     proxyClientMaxBodySize: "22mb",
@@ -94,7 +96,12 @@ const nextConfig: NextConfig = {
   // 原生 QQ 音乐扫码只加载固定包内的 Node 登录模块，不导入会自行监听端口的
   // package root。动态绝对路径无法由 NFT 静态发现，因此显式带入 standalone。
   outputFileTracingIncludes: {
-    "/*": nativeQQMusicRuntimePackages.map((packageName) => `node_modules/${packageName}/**/*`),
+    "/*": [
+      ...nativeQQMusicRuntimePackages.map((packageName) => `node_modules/${packageName}/**/*`),
+      // The short-lived font worker is started with execFile outside the Next bundle.
+      "runtime/{home-fonts.mjs,font-codec.mjs,*.ttf.br}",
+      "node_modules/harfbuzzjs/{package.json,dist/harfbuzz-subset.wasm}",
+    ],
   },
   // sharp 的 NFT 追踪在 Turbopack 下会误把整个项目打进 standalone
   // （警告 "Encountered unexpected file in NFT list"）。排除非运行必需文件，
@@ -183,8 +190,14 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "public, max-age=60, must-revalidate" }],
       },
       {
-        source: "/fonts/(.*)",
+        // Generated home fonts set their own cache policy, including uncached misses.
+        source: "/fonts/:path((?!home/).*)",
         headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }],
+      },
+      {
+        // 构建产物文件名含内容摘要，保留未版本化字库和清单原有的短缓存。
+        source: "/fonts/subsets/:name([a-z0-9-]+-[0-9a-f]{12})\\.:ext(woff2|css|json)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
         source: "/pwa-icon/(.*)",

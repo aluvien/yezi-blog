@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { cloudRestoreGuardPath } from "@/lib/cloud-restore-guard";
 import { getProjectRoot } from "@/lib/uploads";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -30,6 +31,17 @@ export function isCloudBusy(): boolean {
   fs.rmSync(lockFile, { force: true });
   return false;
 }
+
+/** Check on boot and again after loading the restore code, in case a worker took the lease. */
+export function pendingRestoreJournal(): string | null {
+  if (isCloudBusy()) return null;
+  const file = path.join(cloudBackupRoot(), "restore-journal.json");
+  if (fs.existsSync(file)) return file;
+  // A crash before the journal was created cannot have switched any data.
+  fs.rmSync(cloudRestoreGuardPath(), { force: true });
+  return null;
+}
+
 export function acquireCloudLock(id: string): void {
   if (!UUID.test(id)) throw new Error("任务编号无效。");
   if (isCloudBusy()) throw new Error("另一个云备份任务正在执行，请稍后重试。");

@@ -23,6 +23,8 @@ function configureConnection(db: Database.Database): void {
   db.pragma("synchronous = NORMAL");
   db.pragma("busy_timeout = 5000");
   db.pragma("foreign_keys = ON");
+  // Bound this long-lived connection's page cache during full-text searches and archive scans.
+  db.pragma("cache_size = -4096");
 }
 
 /** SQLite sidecars can be recreated after a checkpoint; secure every one seen at startup. */

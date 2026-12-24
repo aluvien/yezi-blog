@@ -378,7 +378,9 @@ async function stopDirectServer() {
 }
 
 async function startDirectServer(target, env) {
-  const child = (await import("node:child_process")).spawn(process.execPath, [path.join(target, "scripts", "start-standalone.mjs")], {
+  const child = (await import("node:child_process")).spawn(process.execPath, [
+    "--max-semi-space-size=4", "--heap-growing-percent=20", path.join(target, "scripts", "start-standalone.mjs"),
+  ], {
     cwd: target,
     detached: true,
     stdio: "ignore",

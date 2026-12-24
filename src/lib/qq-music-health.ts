@@ -1,9 +1,7 @@
-import { qqMusic } from "@/lib/qq-music-provider";
 import { currentDataEpoch, dataWriteRejection } from "@/lib/cloud-restore-guard";
 import fs from "node:fs";
 import path from "node:path";
 import { getQQMusicSession } from "@/lib/qq-music-session";
-import { findString, normalizeQQAudio, unwrapData } from "@/lib/qq-music-api";
 import { canManageFromNotificationChat, escapeTelegramHtml, isTelegramConfigured, sendTelegramMessage } from "@/lib/telegram";
 import { QQ_MUSIC_WEB_SOURCE, withSource } from "@/lib/service-source";
 import { inspectQQMusicAccount } from "@/lib/qq-music-credential";
@@ -119,6 +117,10 @@ export async function inspectQQMusicHealth(): Promise<QQMusicHealthResult> {
     return { ...base, status: "expired", detail: withSource("QQ 音乐已拒绝当前登录凭据；自动续期若未恢复，请重新扫码", QQ_MUSIC_WEB_SOURCE) };
   }
   try {
+    const [{ qqMusic }, { findString, normalizeQQAudio, unwrapData }] = await Promise.all([
+      import("@/lib/qq-music-provider"),
+      import("@/lib/qq-music-api"),
+    ]);
     const raw = await qqMusic.play(probeMid());
     const data = unwrapData(raw);
     const audioUrl = normalizeQQAudio(findString(data, ["url", "purl", "play_url"]));

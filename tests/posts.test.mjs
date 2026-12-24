@@ -20,7 +20,9 @@ const {
   getPublishedPostByShortCode,
   generatePostShortCode,
   listArticleReferencesForPost,
+  listArchivePosts,
   listPostSummaries,
+  listSitemapPosts,
   searchPublishedPostsForReference,
   syncArticleReferences,
   updatePost,
@@ -120,4 +122,27 @@ test("post short links keep a stable mixed-case code and resolve published posts
   deletePost(post.id);
   assert.equal(getPublishedPostByShortCode(first.code), undefined);
   assert.match(generatePostShortCode(), /^[A-Za-z0-9]{8}$/);
+});
+
+test("archive and sitemap use narrow projections while respecting publication and indexing", () => {
+  const ids = [];
+  try {
+    for (const [slug, status, seoNoindex] of [
+      ["archive-public", "published", false],
+      ["archive-noindex", "published", true],
+      ["archive-draft", "draft", false],
+    ]) {
+      const post = createPost({ title: slug, slug, content: "长正文".repeat(5_000), status, seoNoindex, tags: ["ArchiveTest"] });
+      ids.push(post.id);
+    }
+    const rows = listArchivePosts("  archivetest ");
+    assert.deepEqual(rows.map(row => row.slug).sort(), ["archive-noindex", "archive-public"]);
+    assert.ok(rows.every(row => !("content" in row) && !("cover" in row)));
+    assert.deepEqual(listArchivePosts().filter(row => ids.includes(row.id)).map(row => row.id).sort(), ids.slice(0, 2).sort());
+    assert.deepEqual(listArchivePosts(" "), []);
+    const sitemap = listSitemapPosts().filter(row => row.slug.startsWith("archive-"));
+    assert.deepEqual(sitemap, [{ slug: "archive-public", updated_at: getPost(ids[0]).updated_at }]);
+  } finally {
+    for (const id of ids) deletePost(id);
+  }
 });

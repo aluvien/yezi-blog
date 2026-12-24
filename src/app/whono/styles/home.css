@@ -134,3 +134,12 @@
     margin: 0 0 8px;
   }
 }
+
+/* Keep all text readable while offscreen cards wait for the first viewport. */
+@media screen {
+  .classic-home-feed > [data-defer-font] {
+    --font-copy: "Kaiti SC", "STKaiti", serif;
+    --font-readable: ui-serif, Georgia, "Times New Roman", "Songti SC", serif;
+    font-family: var(--font-readable);
+  }
+}

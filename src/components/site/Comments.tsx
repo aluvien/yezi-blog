@@ -48,6 +48,7 @@ export function Comments({
   authorName = site.author,
   authorAvatar,
   authorAvatarNoBorder = false,
+  onReplied,
 }: {
   targetType: "post" | "moment";
   targetId: number;
@@ -58,6 +59,7 @@ export function Comments({
   authorName?: string;
   authorAvatar?: string | null;
   authorAvatarNoBorder?: boolean;
+  onReplied?: () => void;
 }) {
   const router = useRouter();
   const [nickname, setNickname] = useState("");
@@ -88,7 +90,8 @@ export function Comments({
       }
       setReplyingTo(null);
       setReplyText("");
-      router.refresh();
+      if (onReplied) onReplied();
+      else router.refresh();
     });
   }
 

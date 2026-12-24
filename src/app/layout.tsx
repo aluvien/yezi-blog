@@ -1,3 +1,5 @@
+import { homeFontBootstrap } from "@/lib/home-font-viewport";
+import { deferredFontStyles } from "@/lib/font-styles.generated";
 import { getSiteUrl } from "@/lib/site-config";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
@@ -8,6 +10,15 @@ import { normalizeDarkMode, normalizeLayoutTheme, normalizePalette } from "@/lib
 import "./globals.css";
 import "aplayer/dist/APlayer.min.css";
 import { siteSearchDescription } from "@/lib/seo";
+
+// 让主样式里的导航和高频字先参与排版，其余字形表异步注册，按需下载分片。
+const loadFontStyles = `(function(){
+  var link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = ${JSON.stringify(deferredFontStyles)};
+  link.fetchPriority = "low";
+  document.head.appendChild(link);
+})();`;
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = getCachedSiteSettings();
@@ -76,11 +87,11 @@ export default async function RootLayout({
       className="h-full antialiased"
     >
       <head>
-        {/* 静态字体样式必须位于 head 内；作为 html/body 的同级节点会生成无效文档结构，
-            React 在生产环境接管页面时会因此触发 hydration mismatch (#418)。 */}
-        {/* eslint-disable-next-line @next/next/no-css-tags */}
-        <link rel="stylesheet" href="/fonts/chiron/css/vf.css" />
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: loadFontStyles + homeFontBootstrap }} />
+        <noscript>
+          <link rel="stylesheet" href={deferredFontStyles} />
+        </noscript>
       </head>
       <body className="min-h-full flex flex-col">
         {children}

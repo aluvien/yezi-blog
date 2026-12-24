@@ -1,5 +1,6 @@
 // 想法 DAO。
 import { db, now } from "./core";
+import { notifyHomeEdit } from "../home-font-refresh";
 import type { Moment } from "./types";
 import { normalizePostTags, parsePostTags } from "@/lib/post-tags";
 import { parseMomentImageCrops, type MomentImageCrops } from "@/lib/moment-image-crops";
@@ -30,6 +31,7 @@ export function createMoment(data: { content: string; images?: string[]; tags?: 
   const info = db
     .prepare("INSERT INTO moments (content, images, tags, location, image_crops, image_placement, music_placement, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
     .run(data.content, JSON.stringify(data.images ?? []), JSON.stringify(normalizePostTags(data.tags)), data.location ?? "", JSON.stringify(data.imageCrops ?? {}), data.imagePlacement ?? null, data.musicPlacement ?? null, ts, ts);
+  notifyHomeEdit();
   return getMoment(Number(info.lastInsertRowid))!;
 }
 
@@ -47,6 +49,7 @@ export function updateMoment(id: number, data: { content: string; images?: strin
     now(),
     id,
   );
+  notifyHomeEdit();
   return getMoment(id);
 }
 
@@ -58,6 +61,7 @@ export function deleteMoment(id: number): void {
     db.prepare("DELETE FROM moments WHERE id = ?").run(id);
   });
   transaction();
+  notifyHomeEdit();
 }
 
 export function countMoments(): number {

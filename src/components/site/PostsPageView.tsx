@@ -19,8 +19,6 @@ export async function PostsPageView({ searchParams, classic: classicOverride }: 
   const siteSettings = getCachedSiteSettings();
   const classic = classicOverride ?? siteSettings.layout_theme === "classic";
   const showMore = siteSettings.show_more_posts !== "0";
-  const isAuthorized = !!(await getSession());
-  const commentCounts = countApprovedCommentsBulk("post", shown.map((post) => post.id));
 
   if (classic) {
     return (
@@ -68,6 +66,9 @@ export async function PostsPageView({ searchParams, classic: classicOverride }: 
       </>
     );
   }
+
+  const isAuthorized = !!(await getSession());
+  const commentCounts = countApprovedCommentsBulk("post", shown.map((post) => post.id));
 
   return (
     <div className="mx-auto max-w-[860px] py-8 md:py-12">

@@ -31,3 +31,37 @@ test("empty windowMs falls back to a no-op window", () => {
   assert.equal(limiter("k"), true);
   assert.equal(limiter("k"), true);
 });
+
+test("one idle sweep expires old keys, preserves active windows and stops when empty", (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: 100 });
+  const set = t.mock.method(globalThis, "setInterval");
+  const clear = t.mock.method(globalThis, "clearInterval");
+  const limiter = createSlidingWindowLimiter({ windowMs: 100, maxRequests: 1 });
+  for (let i = 0; i < 5_000; i++) assert.equal(limiter(String(i)), true);
+  t.mock.timers.tick(50);
+  assert.equal(limiter("active"), true);
+  t.mock.timers.tick(50);
+  assert.equal(limiter("active"), false);
+  assert.equal(set.mock.callCount(), 1);
+  assert.equal(clear.mock.callCount(), 0);
+  t.mock.timers.tick(100);
+  assert.equal(clear.mock.callCount(), 1);
+  assert.equal(limiter("active"), true);
+  assert.equal(set.mock.callCount(), 2);
+  t.mock.timers.tick(100);
+  assert.equal(clear.mock.callCount(), 2);
+});
+
+test("rejections do not extend the window, and capacity follows key recency", (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: 100 });
+  const limiter = createSlidingWindowLimiter({ windowMs: 100, maxRequests: 1, maxKeys: 2 });
+  assert.equal(limiter("a"), true);
+  assert.equal(limiter("b"), true);
+  t.mock.timers.tick(99);
+  assert.equal(limiter("a"), false);
+  assert.equal(limiter("c"), true);
+  assert.equal(limiter("a"), false);
+  t.mock.timers.tick(1);
+  assert.equal(limiter("a"), true);
+  assert.equal(limiter("c"), false);
+});

@@ -6,6 +6,8 @@ module.exports = {
       name: "yezi-blog",
       script: "scripts/start-standalone.mjs",
       args: "",
+      // 减少短时分配和堆扩张后的常驻内存，不设置老生代硬上限。
+      node_args: ["--max-semi-space-size=4", "--heap-growing-percent=20"],
       cwd: __dirname,
       instances: 1,
       exec_mode: "fork",

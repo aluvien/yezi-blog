@@ -180,6 +180,7 @@ class InstallerTests(unittest.TestCase):
         self.assertNotIn('ADMIN_PASSWORD', text)
         self.assertNotIn('APNS_', text)
         self.assertIn('start-standalone.mjs', text)
+        self.assertIn('node_args: ["--max-semi-space-size=4", "--heap-growing-percent=20"]', text)
 
     def test_proxy_never_serves_repo_and_overwrites_forwarded_headers(self):
         text = install.nginx_config('test.example', 3030, '/var/lib/yezi-acme')

@@ -4,9 +4,11 @@ export type PostSummary = Pick<Post, "id" | "title" | "slug" | "cover" | "catego
   excerpt: string;
 };
 
-export type FeedItem =
-  | { type: "moment"; value: Moment; commentCount: number; metrics: ContentMetrics; initialLiked: boolean }
-  | { type: "post"; value: PostSummary; commentCount: number; metrics: ContentMetrics; initialLiked: boolean };
+export type FeedCard =
+  | { type: "moment"; value: Moment }
+  | { type: "post"; value: PostSummary };
+
+export type FeedItem = FeedCard & { commentCount: number; metrics: ContentMetrics; initialLiked: boolean };
 
 export function toPostSummary(post: Post, excerpt: string): PostSummary {
   return {

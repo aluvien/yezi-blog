@@ -1,6 +1,5 @@
 import { isCloudRestoreActive } from "@/lib/cloud-restore-guard";
 import { isTelegramConfigured, registerTelegramBotCommands } from "@/lib/telegram";
-import { processTelegramBotUpdates } from "@/lib/telegram-bot";
 
 type SchedulerState = {
   started: boolean;
@@ -32,6 +31,7 @@ async function run(): Promise<void> {
   if (current.running || isCloudRestoreActive()) { schedule(current, POLL_INTERVAL_MS); return; }
   current.running = true;
   try {
+    const { processTelegramBotUpdates } = await import("@/lib/telegram-bot");
     await processTelegramBotUpdates();
   } catch (error) {
     console.error("[telegram-bot] 指令轮询异常", error);

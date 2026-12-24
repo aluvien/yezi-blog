@@ -1,10 +1,6 @@
-import Link from "next/link";
-import type { FeedItem } from "@/lib/mobile-feed";
-import { formatDateOnly } from "@/lib/format";
-import { parsePostTags } from "@/lib/post-tags";
+import type { FeedCard } from "@/lib/mobile-feed";
 import type { Work } from "@/lib/db/types";
 import { ClassicHomeFeed } from "@/components/site/ClassicHomeFeed";
-import { PUBLIC_ROUTES } from "@/lib/site-navigation";
 import { renderMarkdown, renderMarkdownInline } from "@/lib/markdown";
 
 /*
@@ -13,45 +9,7 @@ import { renderMarkdown, renderMarkdownInline } from "@/lib/markdown";
  * and is deliberately not rendered in the public site UI.
  */
 
-function tagsFor(item: FeedItem): string[] {
-  // Archive metadata should mirror the article header and use the dedicated
-  // tags field. The category is only a compatibility fallback for records
-  // created before tags were stored separately.
-  return item.type === "post" ? parsePostTags(item.value.tags || item.value.category || "").slice(0, 3) : [];
-}
-
-export function ClassicArchiveList({ items }: { items: FeedItem[] }) {
-  const posts = items.filter((item): item is Extract<FeedItem, { type: "post" }> => item.type === "post");
-  const years = Array.from(new Set(posts.map((item) => item.value.created_at.slice(0, 4))));
-  return (
-    <>
-      {years.map((year) => (
-        <section key={year} data-entry-section>
-          <h2 className="archive-year">{year}</h2>
-          <div className="archive-list">
-            {posts.filter((item) => item.value.created_at.startsWith(year)).map((item) => {
-              const tags = tagsFor(item);
-              const date = formatDateOnly(item.value.created_at);
-              return (
-                <div className="archive-row" key={item.value.id} data-entry-item data-search={`${item.value.title} ${tags.join(" ")}`} data-slug={item.value.slug}>
-                  <div className="archive-title"><Link href={PUBLIC_ROUTES.post(item.value.slug)}>{item.value.title}</Link></div>
-                  <div className="archive-meta">
-                    <div className="archive-date"><span className="archive-date-md">{date.slice(5)}</span><span className="archive-date-full">{date}</span></div>
-                    {tags.length > 0 ? <div className="archive-tag">
-                      {tags.map((tag) => <Link className="tag" href={PUBLIC_ROUTES.tag(tag)} key={tag}>#{tag}</Link>)}
-                    </div> : null}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ))}
-    </>
-  );
-}
-
-export function ClassicHome({ items, siteName, heroSrc, homeIntro, homeMore, homeSectionTitle, includeBits = true, authorName, authorAvatar }: { items: FeedItem[]; siteName: string; heroSrc?: string; homeIntro?: string; homeMore?: string; homeSectionTitle?: string; includeBits?: boolean; authorName: string; authorAvatar?: string }) {
+export function ClassicHome({ items, siteName, heroSrc, homeIntro, homeMore, homeSectionTitle, includeBits = true, authorName, authorAvatar }: { items: FeedCard[]; siteName: string; heroSrc?: string; homeIntro?: string; homeMore?: string; homeSectionTitle?: string; includeBits?: boolean; authorName: string; authorAvatar?: string }) {
   const hero = heroSrc?.trim();
   const intro = homeIntro?.trim();
   const more = homeMore?.trim();

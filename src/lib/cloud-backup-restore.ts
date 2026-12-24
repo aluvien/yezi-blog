@@ -11,7 +11,8 @@ import { verifyDatabaseBackup } from "@/lib/backup-verification";
 import { runDbBackup } from "@/lib/backup";
 import { executeAdminBackup, getAdminBackupDownload, startAdminBackup, verifyAdminBackupContents } from "@/lib/admin-backup";
 import { cloudBackupRoot, requireCloudSettings, writePrivateJson } from "@/lib/cloud-backup-config";
-import { acquireCloudLock, cloudStage, getCloudTask, isCloudBusy, preparedCloudDownload, publicCloudError, releaseCloudLock, updateCloudPhase, writeCloudTask } from "@/lib/cloud-backup";
+import { acquireCloudLock, cloudStage, getCloudTask, preparedCloudDownload, publicCloudError, releaseCloudLock, updateCloudPhase, writeCloudTask } from "@/lib/cloud-backup";
+import { pendingRestoreJournal } from "@/lib/cloud-backup-lock";
 import { cloudRestoreGuardPath } from "@/lib/cloud-restore-guard";
 import { fileHash } from "@/lib/cloud-backup-archive";
 import { getProjectRoot } from "@/lib/uploads";
@@ -73,13 +74,8 @@ function finishJournal(journal: Journal): void {
 }
 /** Called before background work on startup. A crashed restore stays closed until rollback succeeds. */
 export async function recoverInterruptedCloudRestore(): Promise<void> {
-  const file = path.join(cloudBackupRoot(), "restore-journal.json");
-  if (isCloudBusy()) return;
-  if (!fs.existsSync(file)) {
-    // A crash before the journal was created cannot have switched any data.
-    fs.rmSync(cloudRestoreGuardPath(), { force: true });
-    return;
-  }
+  const file = pendingRestoreJournal();
+  if (!file) return;
   const journal = JSON.parse(fs.readFileSync(file, "utf8")) as Journal;
   validateJournal(journal);
   await withDataFilesLock(async () => {

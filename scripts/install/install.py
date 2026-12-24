@@ -151,6 +151,7 @@ def ecosystem(name, root, node_dir, port):
                 'HOSTNAME': '127.0.0.1', 'PORT': str(port)})
     fields = {'name': name, 'cwd': str(root), 'script': str(root / 'scripts/start-standalone.mjs'),
               'interpreter': str(node_dir / 'bin/node'), 'exec_mode': 'fork', 'instances': 1,
+              'node_args': ['--max-semi-space-size=4', '--heap-growing-percent=20'],
               'watch': False, 'autorestart': True, 'restart_delay': 3000, 'kill_timeout': 15000,
               'env': env}
     return 'module.exports = { apps: [{\n' + ''.join(f'  {k}: {json.dumps(v)},\n' for k, v in fields.items()) + '}] };\n'

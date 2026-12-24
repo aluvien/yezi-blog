@@ -1,5 +1,6 @@
 // 文章 DAO。依赖 core（db/now）+ types + 纯工具模块。
 import { db, now } from "./core";
+import { notifyHomeEdit } from "../home-font-refresh";
 import type { Post } from "./types";
 import { slugify } from "@/lib/slug";
 import { normalizePostTags, parsePostTags } from "@/lib/post-tags";
@@ -43,6 +44,25 @@ function publishedPostQuery(options: PublishedPostQuery = {}): { from: string; c
     params.push(category);
   }
   return { from, conditions, params };
+}
+
+export type ArchivePost = Pick<Post, "id" | "slug" | "title" | "category" | "tags" | "created_at">;
+
+/** 归档与标签页需全量标题供页内筛选，不读取正文、封面或摘要。 */
+export function listArchivePosts(tag?: string): ArchivePost[] {
+  if (tag !== undefined && !normalizeTagKey(tag)) return [];
+  const { from, conditions, params } = publishedPostQuery({ tag });
+  return db.prepare(`
+    SELECT posts.id, posts.slug, posts.title, posts.category, posts.tags, posts.created_at
+    ${from} WHERE ${conditions.join(" AND ")} ORDER BY posts.created_at DESC
+  `).all(...params) as ArchivePost[];
+}
+
+export function listSitemapPosts(): Pick<Post, "slug" | "updated_at">[] {
+  return db.prepare(`
+    SELECT slug, updated_at FROM posts
+    WHERE status = 'published' AND seo_noindex = 0 ORDER BY created_at DESC
+  `).all() as Pick<Post, "slug" | "updated_at">[];
 }
 
 /** 已发布文章列表。传 options 时走 SQL 分页和索引筛选；不传则返回全部（归档合并时间流仍依赖全量）。 */
@@ -196,6 +216,22 @@ export function getPost(id: number): Post | undefined {
   return db.prepare("SELECT * FROM posts WHERE id = ?").get(id) as Post | undefined;
 }
 
+/** 与已发布列表的时间倒序、同秒行号升序一致，只读取相邻两篇的链接。 */
+export function getPublishedPostNeighbors(post: Pick<Post, "id" | "created_at">) {
+  type Link = Pick<Post, "title" | "slug">;
+  const previousPost = db.prepare(`
+    SELECT title, slug FROM posts
+    WHERE status = 'published' AND created_at >= ? AND (created_at > ? OR id < ?)
+    ORDER BY created_at ASC, id DESC LIMIT 1
+  `).get(post.created_at, post.created_at, post.id) as Link | undefined;
+  const nextPost = db.prepare(`
+    SELECT title, slug FROM posts
+    WHERE status = 'published' AND created_at <= ? AND (created_at < ? OR id > ?)
+    ORDER BY created_at DESC, id ASC LIMIT 1
+  `).get(post.created_at, post.created_at, post.id) as Link | undefined;
+  return { previousPost, nextPost };
+}
+
 export function getPostBySlug(slug: string): Post | undefined {
   let normalized = slug;
   try {
@@ -228,6 +264,7 @@ export function createPost(data: {
     replacePostTagRelations(postId, tags);
     return postId;
   })();
+  notifyHomeEdit();
   return getPost(id)!;
 }
 
@@ -263,6 +300,7 @@ export function updatePost(
     );
     if (info.changes > 0) replacePostTagRelations(id, tags);
   })();
+  notifyHomeEdit();
   return getPost(id);
 }
 
@@ -277,6 +315,7 @@ export function deletePost(id: number): void {
     db.prepare("DELETE FROM posts WHERE id = ?").run(id);
   });
   transaction();
+  notifyHomeEdit();
 }
 
 export function countPosts(): number {

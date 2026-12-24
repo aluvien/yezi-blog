@@ -9,7 +9,7 @@ process.env.BLOG_ROOT = tempRoot;
 process.env.BLOG_DB_PATH = path.join(tempRoot, "data", "blog.db");
 
 const { countPublicFeedItems, db, listPublicFeedPage } = await import("../src/lib/db.ts");
-const { getHomeFeedPage } = await import("../src/lib/home-feed.ts");
+const { getHomeCards, getHomeFeedPage, HOME_FEED_INITIAL_COUNT } = await import("../src/lib/home-feed.ts");
 const { GET } = await import("../src/app/api/v1/feed/route.ts");
 
 test.after(() => {
@@ -62,6 +62,14 @@ test("home feed pages through the same SQL window instead of loading offset+limi
   const tail = getHomeFeedPage({ offset: 1_195, limit: 20, visitorKey: "home-feed-test" });
   assert.equal(tail.items.length, 5);
   assert.equal(tail.hasMore, false);
+});
+
+test("classic home keeps the same cards without visitor state or hidden interaction data", () => {
+  const cards = getHomeCards();
+  const { items } = getHomeFeedPage({ offset: 0, limit: HOME_FEED_INITIAL_COUNT, visitorKey: "visitor" });
+  assert.ok(items.some(item => item.type === "moment") && items.some(item => item.type === "post"));
+  assert.equal(cards.length, HOME_FEED_INITIAL_COUNT);
+  assert.deepEqual(cards, items.map(({ type, value }) => ({ type, value })));
 });
 
 test("feed route rejects unbounded page offsets with a stable response", async () => {

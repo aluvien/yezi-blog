@@ -2,7 +2,6 @@ import { runBackupAttempt, type BackupAttemptState } from "@/lib/backup-retry";
 export { backupRetryDelay, isDatabaseNotInitializedError } from "@/lib/backup-retry";
 import { isCloudRestoreActive } from "@/lib/cloud-restore-guard";
 import { runDbBackup, lastBackupTimestamp } from "@/lib/backup";
-import { runCompleteDataBackup } from "@/lib/data-backup";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const INITIALIZATION_RETRY_MS = 60 * 1000;
@@ -63,6 +62,7 @@ async function runScheduledBackup(): Promise<void> {
     nextDelay = await runBackupAttempt(current.attempt, {
       local: async () => {
         if (process.env.DATA_BACKUP_KEY?.trim()) {
+          const { runCompleteDataBackup } = await import("@/lib/data-backup");
           const result = await runCompleteDataBackup();
           console.log(`[backup-scheduler] 每日完整加密备份完成：${result.mirroredPath || result.path}`);
         } else {

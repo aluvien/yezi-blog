@@ -77,6 +77,40 @@ test.after(async () => {
   fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(external, { recursive: true, force: true });
 });
 
+test("startup respects the restore lease, clears orphan holds and fails closed on a corrupt journal", async () => {
+  const { pendingRestoreJournal } = await import("../src/lib/cloud-backup-lock.ts");
+  const id = crypto.randomUUID();
+  const journal = path.join(cloudBackupRoot(), "restore-journal.json");
+  const lock = path.join(cloudBackupRoot(), ".lock");
+  const hold = cloudRestoreGuardPath();
+  try {
+    acquireCloudLock(id);
+    fs.writeFileSync(hold, id);
+    assert.equal(pendingRestoreJournal(), null);
+    assert.equal(isCloudRestoreActive(), true);
+    releaseCloudLock(id);
+    fs.writeFileSync(lock, JSON.stringify({ id, pid: process.pid, bootId: "previous-boot" }));
+    assert.equal(pendingRestoreJournal(), null);
+    assert.equal(fs.existsSync(lock), false);
+    assert.equal(isCloudRestoreActive(), false);
+
+    fs.writeFileSync(hold, id);
+    fs.writeFileSync(journal, "{");
+    assert.equal(pendingRestoreJournal(), journal);
+    acquireCloudLock(id);
+    await recoverInterruptedCloudRestore();
+    assert.equal(isCloudRestoreActive(), true);
+    releaseCloudLock(id);
+    await assert.rejects(recoverInterruptedCloudRestore(), SyntaxError);
+    assert.equal(isCloudRestoreActive(), true);
+    assert.equal(fs.existsSync(journal), true);
+  } finally {
+    releaseCloudLock(id);
+    fs.rmSync(journal, { force: true });
+    fs.rmSync(hold, { force: true });
+  }
+});
+
 test("custom settings preserve credentials privately, reject credential redirects and retain exported recovery keys", () => {
   assert.equal(publicCloudSettings().hasPassword, false);
   saveCloudSettings(settings);

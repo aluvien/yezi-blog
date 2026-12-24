@@ -49,4 +49,4 @@ EXPOSE 3030
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget --spider -q http://127.0.0.1:3030/ || exit 1
 
-CMD ["node", "server.js"]
+CMD ["node", "--max-semi-space-size=4", "--heap-growing-percent=20", "server.js"]

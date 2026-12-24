@@ -1,5 +1,6 @@
 // 站点设置 DAO。
 import { db, now } from "./core";
+import { notifyHomeEdit } from "../home-font-refresh";
 import { normalizeLayoutTheme } from "@/lib/theme";
 
 /**
@@ -23,4 +24,5 @@ export function setSiteSettings(values: Record<string, string>): void {
     for (const [key, value] of entries) statement.run(key, value, timestamp);
   });
   transaction(Object.entries(values).map(([key, value]) => [key.trim(), String(value ?? "")]));
+  if (Object.keys(values).some(key => /^(classic_home_|site_name$|author_name$|footer_text$)/.test(key.trim()))) notifyHomeEdit();
 }

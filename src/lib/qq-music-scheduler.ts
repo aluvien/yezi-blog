@@ -1,7 +1,5 @@
 import { isCloudRestoreActive } from "@/lib/cloud-restore-guard";
-import { getSiteSettings } from "@/lib/db";
-import { checkAndNotifyQQMusicHealth } from "@/lib/qq-music-health";
-import { maintainQQMusicSession } from "@/lib/qq-music-credential";
+import { getSiteSettings } from "@/lib/db/settings";
 
 export const QQ_MUSIC_HEALTH_INTERVALS = [1, 6, 12, 24] as const;
 
@@ -53,6 +51,10 @@ async function runScheduledCheck(): Promise<void> {
 
   current.running = true;
   try {
+    const [{ maintainQQMusicSession }, { checkAndNotifyQQMusicHealth }] = await Promise.all([
+      import("@/lib/qq-music-credential"),
+      import("@/lib/qq-music-health"),
+    ]);
     await maintainQQMusicSession();
     await checkAndNotifyQQMusicHealth();
   } catch (error) {

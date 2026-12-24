@@ -10,11 +10,10 @@ import {
   listQueuedArticleReferenceArchiveJobs,
   pruneArticleReferenceArchiveJobs,
   recoverStaleArticleReferenceArchiveJobs,
-  type ArticleReferenceArchiveJobRecord,
-  type ArticleReferenceArchiveJobState,
-} from "@/lib/db";
-import { captureArticleReferenceArchive, type ReferenceArchiveReport } from "@/lib/article-reference-archive";
-import { normalizeReferenceUrl } from "@/lib/article-reference-server";
+} from "@/lib/db/references";
+import type { ArticleReferenceArchiveJobRecord, ArticleReferenceArchiveJobState } from "@/lib/db/types";
+import type { ReferenceArchiveReport } from "@/lib/article-reference-archive";
+import { normalizeReferenceUrl } from "@/lib/article-reference-normalize-url";
 
 export interface ArticleReferenceArchiveJob {
   id: string;
@@ -108,6 +107,8 @@ export async function runArticleReferenceArchiveJob(jobId: string): Promise<void
   const running = getArticleReferenceArchiveJobRecord(jobId);
   if (!running) return;
   try {
+    // Load the HTML parser and archive implementation only when a job is claimed.
+    const { captureArticleReferenceArchive } = await import("@/lib/article-reference-archive");
     const result = await captureArticleReferenceArchive(running.url, { cacheImages: true });
     // 轮询只需要状态摘要；不要把可能数 MB 的正文 HTML/Markdown 在内存里再保留十分钟。
     completeArticleReferenceArchiveJob(jobId, {

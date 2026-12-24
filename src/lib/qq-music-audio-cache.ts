@@ -9,7 +9,7 @@ import {
   listQQMusicAudioCache,
   touchQQMusicAudioCache,
   upsertQQMusicAudioCache,
-} from "@/lib/db";
+} from "@/lib/db/qq-music";
 import { getProjectRoot } from "@/lib/uploads";
 
 /**

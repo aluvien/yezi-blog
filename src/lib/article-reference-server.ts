@@ -1,12 +1,14 @@
-import { isIP } from "node:net";
 import { marked } from "marked";
 import {
   normalizeArticleReferenceSnapshot,
   type ArticleReferenceSnapshot,
 } from "@/lib/article-reference";
 import { parseXStatusUrl, type XStatusUrl } from "@/lib/article-reference-url";
-import { assertPublicRemoteUrl, isBlockedNetworkAddress } from "@/lib/remote-url";
+import { assertPublicRemoteUrl } from "@/lib/remote-url";
 import { safeRemoteFetch } from "@/lib/remote-fetch";
+import { normalizeReferenceUrl } from "@/lib/article-reference-normalize-url";
+
+export { normalizeReferenceUrl } from "@/lib/article-reference-normalize-url";
 
 // 引用卡片只需要网页头部元信息和正文的一小段内容。保留读取上限，
 // 但不要因为网页声明了较大的 Content-Length 就直接拒绝；不少站点会把
@@ -24,32 +26,6 @@ export interface ArticleReferenceDocument {
 export interface ArticleReferenceArchiveDocument extends ArticleReferenceDocument {
   html: string;
   finalUrl: string;
-}
-
-function blockedHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
-  if (["metadata.google.internal", "metadata.google", "instance-data.ec2.internal"].includes(host)) return true;
-
-  const ipVersion = isIP(host);
-  return ipVersion > 0 ? isBlockedNetworkAddress(host) : false;
-}
-
-export function normalizeReferenceUrl(input: unknown): string {
-  const raw = String(input ?? "").trim();
-  if (!raw || raw.length > 2_000) throw new Error("引用网址过长");
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Error("请输入有效的 http 或 https 网址");
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("引用网址只支持 http 或 https");
-  if (url.username || url.password || blockedHost(url.hostname)) throw new Error("这个网址不允许读取");
-  const xStatus = parseXStatusUrl(url.toString());
-  if (xStatus) return xStatus.canonicalUrl;
-  url.hash = "";
-  return url.toString();
 }
 
 async function readLimitedText(response: Response): Promise<string> {

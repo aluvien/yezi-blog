@@ -6,10 +6,17 @@ import {
   listPublicFeedPage,
 } from "@/lib/db";
 import { stripMarkdown } from "@/lib/markdown";
-import { toPostSummary, type FeedItem } from "@/lib/mobile-feed";
+import { toPostSummary, type FeedCard, type FeedItem } from "@/lib/mobile-feed";
 
 export const HOME_FEED_INITIAL_COUNT = 8;
 export const HOME_FEED_BATCH_SIZE = 5;
+
+/** 经典首页只展示首批卡片，不需要为每条内容读取访客状态、计数或分页总数。 */
+export function getHomeCards(): FeedCard[] {
+  return listPublicFeedPage(HOME_FEED_INITIAL_COUNT, 0).map(({ type, value }) => type === "post"
+    ? { type, value: toPostSummary(value, stripMarkdown(value.content, 120)) }
+    : { type, value });
+}
 
 type HomeFeedPageOptions = {
   offset: number;
