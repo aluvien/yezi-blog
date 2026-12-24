@@ -115,6 +115,18 @@ export function HomeHeroImage({ src, alt }: { src: string; alt: string }) {
   const optimized = responsive && failedSrc !== src ? responsive : null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={optimized?.src ?? src} srcSet={optimized?.srcSet} sizes={optimized?.sizes} alt={alt} loading="eager" fetchPriority="high" onError={() => { if (optimized) setFailedSrc(src); }} />
+    <img
+      src={optimized?.src ?? src}
+      srcSet={optimized?.srcSet}
+      sizes={optimized?.sizes}
+      alt={alt}
+      loading="eager"
+      fetchPriority="high"
+      ref={node => {
+        // The preload may already have failed before hydration attached onError.
+        if (optimized && node?.complete && !node.naturalWidth) setFailedSrc(src);
+      }}
+      onError={() => { if (optimized) setFailedSrc(src); }}
+    />
   );
 }
