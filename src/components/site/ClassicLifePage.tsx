@@ -13,6 +13,7 @@ import { SiteImage } from "@/components/site/SiteImage";
 import { ClassicReferenceList } from "@/components/site/ClassicReferenceList";
 
 type ClassicLifePageProps = {
+  filterBar?: React.ReactNode;
   active: LifeTab;
   counts: Record<LifeTab, number>;
   items: LifeFeedItem[];
@@ -268,7 +269,7 @@ function ClassicLifeTimelineItem({ item }: { item: LifeFeedItem }) {
       </time>
       <div className="classic-life-timeline__content">
         {item.type === "reference" ? (
-          <ClassicLifeReferenceTimelineLine reference={item.value} />
+          <><ClassicLifeReferenceTimelineLine reference={item.value} />{item.value.recommendation && <p className="text-sm text-muted">{item.value.recommendation}</p>}</>
         ) : (
           <h3><ClassicLifeTimelineTitle item={item} /></h3>
         )}
@@ -306,7 +307,7 @@ function ClassicLifePager({ active, page, total, limit }: Pick<ClassicLifePagePr
   );
 }
 
-export function ClassicLifePage({ active, counts, items, page, total, limit }: ClassicLifePageProps) {
+export function ClassicLifePage({ filterBar, active, counts, items, page, total, limit }: ClassicLifePageProps) {
   const isReferences = active === "references";
   const isAll = active === "all";
   const references = isReferences
@@ -324,6 +325,7 @@ export function ClassicLifePage({ active, counts, items, page, total, limit }: C
       </div>
 
       <ClassicLifeTabs active={active} counts={counts} />
+      {filterBar}
 
       {isReferences ? (
         <ClassicReferenceList references={references} />

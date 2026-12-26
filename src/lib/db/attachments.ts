@@ -37,6 +37,23 @@ export function listImageAttachments(): Attachment[] {
     .all() as Attachment[];
 }
 
+/** Paginated image picker; parameters remain bound and page size is fixed. */
+export function listImageAttachmentsPage(page: number, query: string, limit = 40): { items: Attachment[]; hasMore: boolean } {
+  const safePage = Number.isSafeInteger(page) && page > 0 ? Math.min(page, 10000) : 1;
+  const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 40;
+  const term = `%${query.trim().slice(0, 200).replace(/[!%_]/g, "!$&")}%`;
+  const rows = db.prepare(`SELECT * FROM attachments WHERE mime_type LIKE 'image/%' AND (original_name LIKE ? ESCAPE '!' OR path LIKE ? ESCAPE '!') ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`).all(term, term, safeLimit + 1, (safePage - 1) * safeLimit) as Attachment[];
+  return { items: rows.slice(0, safeLimit), hasMore: rows.length > safeLimit };
+}
+
+/** 普通列表只读取附件记录；引用状态未知，必须显式扫描后才可展示清理操作。 */
+export function listTrackedAttachmentsPage(page: number, query: string): { items: Array<Attachment & { tracked: true; referenced: null; references: [] }>; hasMore: boolean } {
+  const safePage = Number.isSafeInteger(page) && page > 0 ? Math.min(page, 10000) : 1;
+  const term = `%${query.trim().slice(0, 200).replace(/[!%_]/g, "!$&")}%`;
+  const rows = db.prepare(`SELECT * FROM attachments WHERE original_name LIKE ? ESCAPE '!' OR path LIKE ? ESCAPE '!' ORDER BY created_at DESC, id DESC LIMIT 31 OFFSET ?`).all(term, term, (safePage - 1) * 30) as Attachment[];
+  return { items: rows.slice(0, 30).map(row => ({ ...row, references: [], referenced: null, tracked: true })), hasMore: rows.length > 30 };
+}
+
 export function attachAttachmentsToPost(ids: number[], postId: number): void {
   const uniqueIds = [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))].slice(0, 100);
   const transaction = db.transaction(() => {
@@ -54,9 +71,9 @@ export function isKnownArticleReferenceCover(coverUrl: string): boolean {
   const value = coverUrl.trim();
   if (!value) return false;
   return Boolean(db.prepare(`
-    SELECT 1 FROM reference_library WHERE cover = ?
+    SELECT 1 FROM reference_library WHERE cover = ? AND visibility='public'
     UNION ALL
-    SELECT 1 FROM article_references WHERE cover = ?
+    SELECT 1 FROM article_references ar JOIN posts p ON p.id=ar.post_id WHERE ar.cover = ? AND p.status='published'
     LIMIT 1
   `).get(value, value));
 }

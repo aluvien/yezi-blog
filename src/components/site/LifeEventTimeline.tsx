@@ -33,7 +33,7 @@ export function LifeEventEntry({ event }: { event: LifeEvent }) {
   const sourceHref = event.source_type === "moment" && event.source_moment_id ? PUBLIC_ROUTES.moment(event.source_moment_id) : null;
 
   return (
-    <article className="life-event flex gap-4 sm:gap-5">
+    <article id={`life-life-event-${event.id}`} className="life-event flex gap-4 sm:gap-5">
       <div className="life-event__date shrink-0 text-right">
         <span className="block text-[15px] font-semibold tabular-nums text-foreground">{date}</span>
       </div>

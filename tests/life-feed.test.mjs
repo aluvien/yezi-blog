@@ -41,7 +41,7 @@ function seed() {
   const ref = upsertReferenceLibrarySnapshot(
     { url: "https://example.com/x", canonicalUrl: "https://example.com/x", title: "引用", source: "s", author: "", publishedAt: "1990-01-01", cover: "", description: "", summary: "", keyPoints: [] },
   );
-  db.prepare("UPDATE reference_library SET saved_at = ? WHERE id = ?").run("2022-06-01T00:00:00.000Z", ref.id);
+  db.prepare("UPDATE reference_library SET visibility='public', saved_at = ? WHERE id = ?").run("2022-06-01T00:00:00.000Z", ref.id);
   setWorkRepositories(work.id, [repo.id]);
   addReferenceRelation({ reference_id: ref.id, target_type: "work", target_id: work.id });
   addReferenceRelation({ reference_id: ref.id, target_type: "github_repository", target_id: repo.id });

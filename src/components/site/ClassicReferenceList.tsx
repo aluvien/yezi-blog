@@ -106,6 +106,7 @@ function ClassicReferenceItem({ reference }: { reference: ReferenceLibraryItem }
           <span>{summary}</span>
         </span>
       </span>
+      {reference.recommendation && <span className="block text-sm text-muted">{reference.recommendation}</span>}
     </li>
   );
 }

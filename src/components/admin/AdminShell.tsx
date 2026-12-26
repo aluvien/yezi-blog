@@ -1,5 +1,6 @@
 "use client";
 
+import LibrarySearchButton from "./LibrarySearchButton";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -45,7 +46,7 @@ export default function AdminShell({ children, siteName, host, pendingCount }: {
       <header className="admin-topbar">
         <button ref={trigger} type="button" className="admin-drawer-trigger" aria-label="打开后台菜单" aria-expanded={open} aria-controls="admin-mobile-drawer" onClick={event => { setKeyboardNavigation(event.detail === 0); dialog.current?.showModal(); drawerClose.current?.focus({ preventScroll: true }); setOpen(true); }}><Menu size={22} /></button>
         <div className="admin-breadcrumb"><span>{location.group}</span><ChevronRight aria-hidden="true" size={13} /><strong>{location.label}</strong></div>
-        <div className="admin-topbar-actions"><Link href="/" target="_blank" rel="noopener noreferrer" className="admin-domain-chip" aria-label="访问网站" title={`访问网站 ${host}`}><Globe size={20} strokeWidth={1.6} aria-hidden="true" /></Link><AdminThemeToggle /><span className="admin-avatar" aria-label="管理员">{Array.from(siteName)[0]?.toUpperCase()}</span></div>
+        <div className="admin-topbar-actions"><LibrarySearchButton /><Link href="/" target="_blank" rel="noopener noreferrer" className="admin-domain-chip" aria-label="访问网站" title={`访问网站 ${host}`}><Globe size={20} strokeWidth={1.6} aria-hidden="true" /></Link><AdminThemeToggle /><span className="admin-avatar" aria-label="管理员">{Array.from(siteName)[0]?.toUpperCase()}</span></div>
       </header>
       <main id="admin-content" tabIndex={-1} className="admin-main">{children}</main>
     </div>

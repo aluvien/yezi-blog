@@ -207,8 +207,8 @@ test("reference library tag migration adds an empty JSON tag list without losing
 
     assert.equal(runMigrations(temporary.db), LATEST_DB_SCHEMA_VERSION);
     assert.deepEqual(
-      temporary.db.prepare("SELECT title, category, tags FROM reference_library").get(),
-      { title: "旧引用", category: "技术", tags: "[]" },
+      temporary.db.prepare("SELECT title, category, tags, visibility FROM reference_library").get(),
+      { title: "旧引用", category: "技术", tags: "[]", visibility: "public" },
     );
     assert.equal(runMigrations(temporary.db), LATEST_DB_SCHEMA_VERSION);
   } finally {

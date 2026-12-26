@@ -7,8 +7,9 @@ export { isCurrentSiteBackup } from "@/lib/cloud-backup-filter";
 
 /** Runtime database setting wins over the installation fallback. Never inline NEXT_PUBLIC here. */
 export function getSiteUrl(settings = getSiteSettings()): string {
-  const env = process.env;
-  for (const value of [settings.site_url, env.NEXT_PUBLIC_SITE_URL]) {
+  // Webpack also folds aliases such as "const env = process.env" into build-time values.
+  const runtimeUrl = Reflect.get(process.env, "NEXT_PUBLIC_SITE_URL");
+  for (const value of [settings.site_url, runtimeUrl]) {
     try { const origin = normalizeSiteUrl(value || ""); if (origin) return origin; } catch { /* Old installation configuration may be invalid. */ }
   }
   return "http://localhost:3030";

@@ -22,6 +22,8 @@ import { invalidateQQMusicAccessCache } from "@/lib/qq-music-access";
 import { normalizeMediaShortcodes } from "@/lib/media-shortcodes";
 import { generateTitleSlug } from "@/lib/slug-translation";
 import { currentDataEpoch, dataWriteRejection } from "@/lib/cloud-restore-guard";
+import { postDraft, recordPostRevision, type EditorScope } from "./editor-history";
+import { privateReferencesForPublication } from "./editor-references";
 import type { ActionResult, PostInput } from "@/lib/actions/posts";
 
 /**
@@ -79,7 +81,12 @@ function writeError(error: unknown): ActionResult {
   return { ok: false, error: "保存失败，数据未被部分写入，请稍后重试" };
 }
 
-export async function createPostEntry(data: PostInput): Promise<ActionResult> {
+function publicationWarning(snapshots: ArticleReferenceSnapshot[], postId?: number): ActionResult | null {
+  const titles = privateReferencesForPublication(snapshots, postId);
+  return titles.length ? { ok: false, error: "文章含私密收藏，请在编辑器中确认公开引用后再发布。", privateReferences: titles } : null;
+}
+
+export async function createPostEntry(data: PostInput, scope?: EditorScope): Promise<ActionResult> {
   const epoch = currentDataEpoch();
   const held = dataWriteRejection(epoch);
   if (held) return { ok: false, error: held };
@@ -92,7 +99,12 @@ export async function createPostEntry(data: PostInput): Promise<ActionResult> {
   if (restored) return { ok: false, error: restored };
   let createdPost: ReturnType<typeof getPost>;
   try {
-    db.transaction(() => {
+    const warning = db.transaction(() => {
+      const snapshots = parseArticleReferenceMarkers(content, referenceSnapshots);
+      if (data.status === "published" && data.confirmPrivateReferences !== true) {
+        const warning = publicationWarning(snapshots);
+        if (warning) return warning;
+      }
       const created = createPost({
         title: data.title.trim(),
         slug: generatedSlug || undefined,
@@ -106,8 +118,10 @@ export async function createPostEntry(data: PostInput): Promise<ActionResult> {
       });
       createdPost = created;
       attachAttachmentsToPost(data.attachmentIds, created.id);
-      syncArticleReferences(created.id, parseArticleReferenceMarkers(content, referenceSnapshots));
-    })();
+      syncArticleReferences(created.id, snapshots);
+      recordPostRevision(created, undefined, scope);
+    }).immediate();
+    if (warning) return warning;
   } catch (error) {
     return writeError(error);
   }
@@ -139,7 +153,15 @@ export async function updatePostEntry(id: number, data: PostInput): Promise<Acti
   let updatedSlug = existing.slug;
   let updatedPost: ReturnType<typeof getPost>;
   try {
-    db.transaction(() => {
+    const warning = db.transaction(() => {
+      const snapshots = parseArticleReferenceMarkers(content, referenceSnapshots);
+      if (data.status === "published" && data.confirmPrivateReferences !== true) {
+        const warning = publicationWarning(snapshots, id);
+        if (warning) return warning;
+      }
+      const current = getPost(id);
+      if (!current) return { ok: false as const, error: "文章不存在" };
+      const previous = postDraft(current);
       const updated = updatePost(id, {
         title: data.title.trim(),
         slug: generatedSlug || undefined,
@@ -154,8 +176,10 @@ export async function updatePostEntry(id: number, data: PostInput): Promise<Acti
       updatedPost = updated;
       updatedSlug = updated?.slug || existing.slug;
       attachAttachmentsToPost(data.attachmentIds, id);
-      syncArticleReferences(id, parseArticleReferenceMarkers(content, referenceSnapshots));
-    })();
+      syncArticleReferences(id, snapshots);
+      if (updated) recordPostRevision(updated, previous);
+    }).immediate();
+    if (warning) return warning;
   } catch (error) {
     return writeError(error);
   }
@@ -211,8 +235,14 @@ export async function attachArticleReferenceToPost(postId: number, input: Articl
     return { ok: false, error: "文章正文或引用数量已达到上限" };
   }
   try {
-    db.transaction(() => {
-      updatePost(post.id, {
+    const warning = db.transaction(() => {
+      const snapshots = parseArticleReferenceMarkers(compactedContent, nextSnapshots);
+      if (post.status === "published") {
+        const warning = publicationWarning(snapshots, post.id);
+        if (warning) return warning;
+      }
+      const previous = postDraft(post);
+      const updated = updatePost(post.id, {
         title: post.title,
         slug: post.slug,
         content: compactedContent,
@@ -221,8 +251,10 @@ export async function attachArticleReferenceToPost(postId: number, input: Articl
         tags: normalizePostTags(post.tags),
         status: post.status,
       });
-      syncArticleReferences(post.id, parseArticleReferenceMarkers(compactedContent, nextSnapshots));
-    })();
+      syncArticleReferences(post.id, snapshots);
+      if (updated) recordPostRevision(updated, previous);
+    }).immediate();
+    if (warning) return warning;
   } catch (error) {
     return writeError(error);
   }

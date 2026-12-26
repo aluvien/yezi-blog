@@ -145,6 +145,9 @@ export function adminInternalError(scope: string, error: unknown): NextResponse 
 /** 后台引用库完整字段；归档正文和原始文件路径仍不通过 REST API 暴露。 */
 export function serializeAdminReference(reference: ReferenceLibraryItem): Record<string, unknown> {
   return {
+    visibility: reference.visibility,
+    recommendation: reference.recommendation,
+    parse_status: reference.parse_status,
     id: reference.id,
     url: reference.url,
     canonical_url: reference.canonical_url,

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Ellipsis, Plus, Search } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import DeleteButton from "@/components/admin/DeleteButton";
+import { listNewDrafts } from "@/lib/admin/editor-history";
 import { deletePostAction } from "@/lib/actions/posts";
 import { countAllPosts, getContentMetricsBulk, listAllPosts, type AdminPostStatus } from "@/lib/db";
 import { formatDate } from "@/lib/format";
@@ -35,6 +36,7 @@ export default async function AdminPostsPage({ searchParams }: {
   const requestedPage = typeof params.page === "string" ? Number(params.page) : 1;
   const page = Number.isSafeInteger(requestedPage) ? Math.min(pageCount, Math.max(1, requestedPage)) : 1;
   const posts = listAllPosts({ status, search, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const newDrafts = status !== "published" && !search && page === 1 ? listNewDrafts() : [];
   const metrics = getContentMetricsBulk("post", posts.map(post => post.id));
 
   return (
@@ -42,6 +44,20 @@ export default async function AdminPostsPage({ searchParams }: {
       <AdminPageHeader title="文章" actions={
         <Link href="/admin/posts/new" className="admin-button admin-button-primary"><Plus aria-hidden="true" size={16} />写文章</Link>
       } />
+      {newDrafts.length > 0 && (
+        <details className="admin-card mb-4 px-4 py-3">
+          <summary className="cursor-pointer text-sm font-medium">待继续写作的服务器草稿（{newDrafts.length}）</summary>
+          <ul className="mt-2 space-y-2">
+            {newDrafts.map(draft => <li key={draft.id}>
+              <Link className="flex items-center justify-between gap-3 text-sm" href={draft.referenceId
+                ? `/admin/posts/new?referenceId=${draft.referenceId}` : "/admin/posts/new"}>
+                <span className="truncate">{draft.title || "未命名草稿"}</span>
+                <time className="shrink-0 text-xs text-neutral-500" dateTime={draft.savedAt}>{formatDate(draft.savedAt)}</time>
+              </Link>
+            </li>)}
+          </ul>
+        </details>
+      )}
       <section className="admin-card" aria-label="文章列表">
         <div className="admin-post-toolbar">
           <nav className="admin-post-filters" aria-label="筛选文章">

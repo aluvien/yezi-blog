@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { CAPTURE_PATH, captureDestination, readCaptureFragment } from "@/lib/capture-link";
 import { useRouter } from "next/navigation";
 
 export default function AdminLoginPage() {
@@ -9,6 +10,17 @@ export default function AdminLoginPage() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const router = useRouter();
+  const [capture, setCapture] = useState<ReturnType<typeof readCaptureFragment>>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const link = readCaptureFragment(window.location.hash);
+      if (!link) return;
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      setCapture(link);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -26,6 +38,11 @@ export default function AdminLoginPage() {
         setError(data.error || "登录失败，请检查密码");
         return;
       }
+      if (capture) {
+        // 整页导航保留浏览器片段语义，避免链接进入路由请求或登录请求体。
+        window.location.replace(capture.ok ? captureDestination(capture.url) : CAPTURE_PATH);
+        return;
+      }
       router.replace("/admin");
     } catch {
       setError("无法连接后台服务，请确认网站服务正在运行");
@@ -39,6 +56,9 @@ export default function AdminLoginPage() {
       <form onSubmit={submit} className="admin-login-card w-full max-w-sm rounded-2xl bg-white p-7 shadow-sm">
         <h1 className="text-center text-xl font-bold">后台登录</h1>
         <p className="mt-2 text-center text-sm text-neutral-500">请输入管理员密码，登录后管理站点内容。</p>
+        {capture && <p role="status" className="mt-3 text-sm leading-6 text-neutral-600">
+          {capture.ok ? "登录后会回到快捷收藏，确认链接后再保存。请保持当前页面打开。" : "分享链接无效，登录后可手动粘贴。"}
+        </p>}
         <label htmlFor="admin-password" className="mt-6 block text-sm font-medium text-neutral-700">管理员密码</label>
         <div className="relative mt-2">
           <input

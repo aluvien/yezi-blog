@@ -57,11 +57,11 @@ export default async function ReferencesPage({ searchParams }: { searchParams: P
   const keyword = firstParam(params.q).slice(0, 120);
   const category = firstParam(params.category).slice(0, 80);
   const page = pageParam(params.page);
-  const filters = { keyword: keyword || undefined, category: category || undefined };
+  const filters = { visibility: "public", keyword: keyword || undefined, category: category || undefined };
   const total = countReferenceLibrary(filters);
   const references = listReferenceLibrary({ ...filters, limit: REFERENCES_PAGE_SIZE, offset: (page - 1) * REFERENCES_PAGE_SIZE });
-  const categories = listReferenceLibraryCategories();
-  const uncategorizedCount = countReferenceLibrary({ category: "__uncategorized" });
+  const categories = listReferenceLibraryCategories(true);
+  const uncategorizedCount = countReferenceLibrary({ visibility: "public", category: "__uncategorized" });
 
   return (
     <div className="mx-auto max-w-[860px] py-8 md:py-12">

@@ -1,185 +1,160 @@
-import { articleReferenceCoverSrc, formatArticleReferenceDate } from "@/lib/article-reference";
-import { listCategories, listReferenceLibrary, listReferenceLibraryCategories, listReferenceLibraryTags, listReferenceRelationCountsBulk } from "@/lib/db";
-import { formatDate } from "@/lib/format";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, BookOpen, FilePenLine, Search } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
-import AdminReferenceSummary from "@/components/admin/AdminReferenceSummary";
-import { ArticleReferenceArchiveActions } from "@/components/admin/ArticleReferenceArchiveActions";
 import AdminReferenceAddButton from "@/components/admin/AdminReferenceAddButton";
-import { parseArchiveReport } from "@/lib/article-reference-archive";
-import DeleteButton from "@/components/admin/DeleteButton";
-import { deleteReferenceLibraryAction, updateReferenceLibraryMetadataAction } from "@/lib/actions/references";
-import { ReferenceSelectionCheckbox, ReferenceSelectionProvider } from "@/components/admin/ReferenceSelectionControls";
-import ReferenceCollectionEditor from "@/components/admin/ReferenceCollectionEditor";
-import LifeAdminTabs from "@/components/admin/LifeAdminTabs";
-import { parsePostTags } from "@/lib/post-tags";
+import ReferenceDetail from "@/components/admin/ReferenceDetail";
+import {
+  PendingReferenceRefresh, ReferenceRowActions, ReferenceSelectionCheckbox, ReferenceSelectionProvider,
+} from "@/components/admin/ReferenceSelectionControls";
+import { listCategories } from "@/lib/db";
+import {
+  countReferenceLibrary, listReferenceLibrary, listReferenceLibraryCategories, listReferenceLibrarySources, listReferenceLibraryTags,
+} from "@/lib/db/references";
+import { listTopics } from "@/lib/db/topics";
+import { referencePageInfo, referenceEditDefaults } from "@/lib/admin/reference-management";
+import { referenceFilters, referenceHref, type SearchParameters } from "@/lib/admin/reference-filters";
+import { formatDateOnly } from "@/lib/format";
+import styles from "@/components/admin/ReferenceLibrary.module.css";
 
 export const dynamic = "force-dynamic";
+const pageSize = 20;
+const statuses = { inbox: "待读", read: "已读", archived: "已归档" };
+const quickFilters = [
+  ["全部", "", ""], ["待读", "status", "inbox"], ["已读", "status", "read"],
+  ["星标", "favorite", "1"], ["未整理", "unorganized", "1"], ["已归档", "status", "archived"],
+];
 
-function parseKeyPoints(value: string): string[] {
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return Array.isArray(parsed) ? parsed.map((item) => String(item ?? "").trim()).filter(Boolean).slice(0, 6) : [];
-  } catch {
-    return [];
-  }
+function ReferenceFilters({ filters, topics, categories, tags }: {
+  filters: URLSearchParams;
+  topics: ReturnType<typeof listTopics>;
+  categories: string[];
+  tags: string[];
+}) {
+  const sources = listReferenceLibrarySources();
+  const base = new URLSearchParams(filters);
+  for (const name of ["status", "favorite", "unorganized", "archiveFailed"]) base.delete(name);
+  const selected = filters.get("status") || filters.get("favorite") || filters.get("unorganized") || filters.get("archiveFailed");
+  return (
+    <div className={styles.filters}>
+      <nav aria-label="收藏状态">
+        {quickFilters.map(([label, name, value]) => (
+          <Link
+            key={label}
+            href={name ? referenceHref(base, { [name]: value }) : referenceHref(base)}
+            aria-current={(name ? filters.get(name) === value : !selected) ? "page" : undefined}
+            scroll={false}
+          >{label}</Link>
+        ))}
+        {filters.has("archiveFailed") && <Link href={referenceHref(filters)} aria-current="page">解析或缓存失败</Link>}
+      </nav>
+      <form action="/admin/references" method="get" key={filters.toString()}>
+        {["status", "favorite", "unorganized", "archiveFailed"].map(name => filters.has(name) && (
+          <input key={name} type="hidden" name={name} value={filters.get(name)!} />
+        ))}
+        <input type="search" name="q" aria-label="搜索收藏" maxLength={120} placeholder="搜索标题、作者、来源、备注或正文" defaultValue={filters.get("q") ?? ""} />
+        <select aria-label="主题" name="topic" defaultValue={filters.get("topic") ?? ""}>
+          <option value="">全部主题</option>
+          {topics.map(topic => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
+        </select>
+        <select aria-label="来源" name="source" defaultValue={filters.get("source") ?? ""}>
+          <option value="">全部来源</option>
+          {sources.map(({ source }) => <option key={source} value={source}>{source}</option>)}
+        </select>
+        <select aria-label="可见性" name="visibility" defaultValue={filters.get("visibility") ?? ""}>
+          <option value="">全部可见性</option>
+          <option value="private">私密</option>
+          <option value="public">公开</option>
+        </select>
+        <select aria-label="收藏时间" name="period" defaultValue={filters.get("period") ?? ""}>
+          <option value="">全部时间</option>
+          <option value="7">近 7 天</option>
+          <option value="30">近 30 天</option>
+          <option value="365">近一年</option>
+        </select>
+        <select aria-label="分类" name="category" defaultValue={filters.get("category") ?? ""}>
+          <option value="">全部分类</option>
+          <option value="__uncategorized">未分类</option>
+          {categories.map(category => <option key={category} value={category}>{category}</option>)}
+        </select>
+        <select aria-label="标签" name="tag" defaultValue={filters.get("tag") ?? ""}>
+          <option value="">全部标签</option>
+          {tags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
+        </select>
+        <button type="submit" className="admin-button admin-button-secondary"><Search size={15} aria-hidden="true" />筛选</button>
+        {filters.size > 0 && <Link href="/admin/references">清除筛选</Link>}
+      </form>
+    </div>
+  );
 }
 
-function shortUrl(value: string): string {
-  try {
-    const url = new URL(value);
-    const path = url.pathname.length > 32 ? `${url.pathname.slice(0, 32)}…` : url.pathname;
-    return `${url.hostname}${path === "/" ? "" : path}`;
-  } catch {
-    return value.length > 48 ? `${value.slice(0, 48)}…` : value;
-  }
-}
-
-export default function AdminReferencesPage() {
-  const references = listReferenceLibrary();
-  const relationCounts = listReferenceRelationCountsBulk(references.map((reference) => reference.id));
-  const categoryOptions = [...new Set([
-    ...listCategories().map((item) => item.name),
-    ...listReferenceLibraryCategories().map((item) => item.category),
+export default async function AdminReferencesPage({ searchParams }: { searchParams: Promise<SearchParameters> }) {
+  const { query, filters, id, page: requestedPage } = referenceFilters(await searchParams);
+  const total = countReferenceLibrary(query);
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, pages);
+  const references = listReferenceLibrary({ ...query, limit: pageSize, offset: (page - 1) * pageSize });
+  const details = id ? referenceEditDefaults(id) : null;
+  const categories = [...new Set([
+    ...listCategories().map(item => item.name),
+    ...listReferenceLibraryCategories().map(item => item.category),
   ])].sort((a, b) => a.localeCompare(b, "zh-CN"));
-  const tagOptions = listReferenceLibraryTags().map((item) => item.tag);
+  const tags = listReferenceLibraryTags().map(item => item.tag);
+  const topics = listTopics();
+  const archives = referencePageInfo(references.map(item => item.id));
+  const pending = references.filter(item => item.parse_status === "pending" || ["queued", "running"].includes(archives.get(item.id)?.state ?? "")).map(item => item.id);
+  if (details && !pending.includes(details.item.id) && (details.item.parse_status === "pending" || details.archive?.state === "running" || details.archive?.state === "queued")) {
+    pending.push(details.item.id);
+  }
+  const returnHref = referenceHref(filters, { page: page > 1 ? page : undefined });
 
   return (
-    <div className="admin-page flex flex-col gap-4">
-      <LifeAdminTabs />
-      <AdminPageHeader
-        eyebrow="LIFE · REFERENCES"
-        title={`收藏引用（${references.length}）`}
-        description="独立保存站外资料的来源、封面与备注；关联本地内容可选，阅读缓存仅管理员可见。"
-        actions={<AdminReferenceAddButton categoryOptions={categoryOptions} tagOptions={tagOptions} />}
-      />
-
-      {references.length === 0 ? (
-        <p className="admin-card admin-empty-state">还没有保存文章引用</p>
-      ) : (
-        <ReferenceSelectionProvider ids={references.map((reference) => reference.id)}>
-        <ul className="flex flex-col gap-3">
-          {references.map((reference) => {
-            const points = parseKeyPoints(reference.key_points);
-            const publishedAt = formatArticleReferenceDate(reference.published_at);
-            const report = parseArchiveReport(reference.archive_cache_report);
-            const tags = parsePostTags(reference.tags);
-            const imageCount = report.cachedImages + report.reusedImages;
-            const qualityLabel = report.quality === "good" ? "质量良好" : report.quality === "poor" ? "建议检查" : "质量一般";
-            return (
-              <li key={reference.id} className="admin-reference-item admin-card admin-content-card rounded-2xl bg-white p-4 shadow-sm sm:p-5">
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <ReferenceSelectionCheckbox id={reference.id} />
-                  <DeleteButton
-                    action={deleteReferenceLibraryAction.bind(null, reference.id)}
-                    confirmText="确定从引用资料库删除这条记录？不会修改已关联文章正文。"
-                  />
-                </div>
-                <div className="admin-reference-main">
-                  {reference.cover ? (
-                    // 引用封面统一走服务端代理，避免公众号图片防盗链。
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={articleReferenceCoverSrc(reference.cover, reference.url)} alt="" className="admin-reference-cover-image" />
-                  ) : (
-                    <div className="admin-reference-cover-image flex items-center justify-center bg-accent/10 text-2xl font-semibold text-accent">引</div>
-                  )}
-                  <div className="admin-reference-copy">
-                    <div className="admin-reference-source-line">
-                      <p className="min-w-0 truncate text-xs text-accent">
-                        <span className="mr-1.5 rounded-full bg-accent/10 px-2 py-0.5 text-[11px]">#{reference.id}</span>
-                        {reference.source_name || "网页文章"}
-                        {reference.author ? ` · ${reference.author}` : ""}
-                        {publishedAt ? ` · ${publishedAt}` : ""}
-                      </p>
-                      <ArticleReferenceArchiveActions referenceId={reference.id} url={reference.url} cached={Boolean(reference.archive_captured_at)} variant="source" />
+    <div className={`admin-page admin-library-tools flex flex-col ${styles.library}`}>
+      <AdminPageHeader title="收藏文章" actions={<Link href="/admin/topics" className="admin-button admin-button-secondary">管理主题</Link>} />
+      <AdminReferenceAddButton />
+      <ReferenceFilters filters={filters} topics={topics} categories={categories} tags={tags} />
+      <PendingReferenceRefresh ids={pending} />
+      {id && !details && <p role="status">这条收藏已移除或不存在。 <Link href={returnHref}>返回列表</Link></p>}
+      {references.length ? (
+        <div className="admin-card">
+          <ReferenceSelectionProvider ids={references.map(item => item.id)} topics={topics} categories={categories} key={returnHref}>
+            <ul aria-label="收藏列表" className={styles.list}>
+              {references.map(item => {
+                const topicNames = archives.get(item.id)?.topics ?? [];
+                const archive = archives.get(item.id);
+                return (
+                  <li key={item.id}>
+                    <ReferenceSelectionCheckbox id={item.id} title={item.title} />
+                    <Link href={referenceHref(filters, { page: page > 1 ? page : undefined, id: item.id })} scroll={false} className={styles.rowTitle}>
+                      <strong>{item.title}</strong>
+                      <span>{[item.source_name, item.author, item.category, ...topicNames].filter(Boolean).join(" · ")}</span>
+                      {item.parse_status !== "ready" ? <small>{item.parse_status === "pending" ? "正在解析" : "解析失败，点击重试"}</small>
+                        : archive?.state === "failed" ? <small>缓存失败，点击重试</small>
+                        : (archive?.state === "queued" || archive?.state === "running") ? <small>正在缓存正文</small> : null}
+                    </Link>
+                    <div className={styles.rowMetadata}>
+                      <span>{statuses[item.status]} · {item.visibility === "public" ? "公开" : "私密"}</span>
+                      <time dateTime={item.saved_at || item.created_at}>{formatDateOnly(item.saved_at || item.created_at)}</time>
                     </div>
-                    <a href={reference.url} target="_blank" rel="noopener noreferrer" className="admin-reference-title no-underline hover:text-accent">
-                      {reference.title}
-                    </a>
-                    <form action={updateReferenceLibraryMetadataAction.bind(null, reference.id)} className="mt-3 grid max-w-xl gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
-                      <label htmlFor={`reference-category-${reference.id}`} className="text-xs text-neutral-400">
-                        分类
-                        <select
-                          id={`reference-category-${reference.id}`}
-                          name="category"
-                          defaultValue={reference.category}
-                          className="mt-1 w-full rounded-lg border border-neutral-200 bg-transparent px-2.5 py-1.5 text-xs text-neutral-700 outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
-                        >
-                          <option value="">未分类</option>
-                          {categoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
-                        </select>
-                      </label>
-                      <label htmlFor={`reference-tags-${reference.id}`} className="text-xs text-neutral-400">
-                        标签
-                        <input
-                          id={`reference-tags-${reference.id}`}
-                          name="tags"
-                          defaultValue={tags.join(", ")}
-                          list="reference-tag-options"
-                          maxLength={1000}
-                          placeholder="逗号分隔"
-                          className="mt-1 w-full rounded-lg border border-neutral-200 bg-transparent px-2.5 py-1.5 text-xs text-neutral-700 outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
-                        />
-                      </label>
-                      <button type="submit" className="shrink-0 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs text-neutral-500 transition-colors hover:border-accent/40 hover:text-accent">保存</button>
-                    </form>
-                    <ReferenceCollectionEditor
-                      referenceId={reference.id}
-                      initialNote={reference.note}
-                      initialStatus={reference.status}
-                      initialFavorite={reference.favorite === 1}
-                      savedAt={reference.saved_at}
-                      relationCounts={relationCounts.get(reference.id) ?? { post: 0, life_event: 0, work: 0, github_repository: 0 }}
-                    />
-                  </div>
-                </div>
-
-                <div className="admin-reference-details">
-                <p className="admin-reference-detail-line">
-                  <span className="shrink-0">引用网址：</span>
-                  <a href={reference.url} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate text-neutral-700 no-underline hover:text-accent" title={reference.url}>{shortUrl(reference.url)}</a>
-                </p>
-                <div className="admin-reference-detail-line">
-                  <span className="shrink-0">关联文章：</span>
-                  {reference.linked_post_count > 0 ? (
-                    <span className="min-w-0 truncate text-neutral-700" title={reference.linked_post_titles || undefined}>{reference.linked_post_titles}</span>
-                  ) : (
-                    <span className="text-neutral-400">暂未关联文章</span>
-                  )}
-                </div>
-                </div>
-
-                <div className="admin-reference-status-row">
-                  <span className={`rounded-full px-2 py-0.5 ${reference.summary || points.length > 0 ? "bg-accent/10 text-accent" : "bg-neutral-100 text-neutral-400"}`}>
-                    {reference.summary || points.length > 0 ? "AI 摘要已生成" : "未生成 AI 摘要"}
-                  </span>
-                  <span className="text-neutral-400">最近同步：{formatDate(reference.updated_at)}</span>
-                  {reference.archive_captured_at && <span className="text-neutral-400">阅读缓存：{formatDate(reference.archive_updated_at || reference.archive_captured_at)}</span>}
-                  {reference.archive_captured_at && report.keptBlocks > 0 && (
-                    <span className={`admin-reference-cache-report is-${report.quality}`} title={`保留 ${report.keptBlocks} 块；规则清理 ${report.ruleRemovedBlocks} 块；AI 清理 ${report.aiRemovedBlocks} 块；跳过图片 ${report.skippedImages} 张`}>
-                      <span className="admin-reference-report-mobile">{imageCount} 张图片 · {qualityLabel}</span>
-                      <span className="admin-reference-report-desktop">正文 {report.textCharacters.toLocaleString()} 字 · 图片 {imageCount} 张 · 清理 {report.removedBlocks} 块 · {qualityLabel}</span>
-                    </span>
-                  )}
-                  <div className="admin-reference-reader-actions">
-                    {(reference.summary || points.length > 0) && (
-                      <AdminReferenceSummary summary={reference.summary} points={points} />
-                    )}
-                    <ArticleReferenceArchiveActions
-                      referenceId={reference.id}
-                      url={reference.url}
-                      cached={Boolean(reference.archive_captured_at)}
-                    />
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <datalist id="reference-tag-options">
-          {tagOptions.map((tag) => <option key={tag} value={tag} />)}
-        </datalist>
-        </ReferenceSelectionProvider>
+                    <div className={styles.rowLinks}>
+                      {item.archive_captured_at && <Link href={`/admin/references/${item.id}/reader`} title="阅读缓存" aria-label="阅读缓存"><BookOpen size={17} aria-hidden="true" /></Link>}
+                      <Link href={`/admin/posts/new?referenceId=${item.id}`} title="据此写作" aria-label="据此写作"><FilePenLine size={17} aria-hidden="true" /></Link>
+                    </div>
+                    <ReferenceRowActions id={item.id} status={item.status} favorite={item.favorite} />
+                  </li>
+                );
+              })}
+            </ul>
+          </ReferenceSelectionProvider>
+          <nav className={styles.pagination} aria-label="收藏分页">
+            <span>共 {total} 条 · 第 {page} / {pages} 页</span>
+            {page > 1 && <Link href={referenceHref(filters, { page: page - 1 })}><ArrowLeft size={15} aria-hidden="true" />上一页</Link>}
+            {page < pages && <Link href={referenceHref(filters, { page: page + 1 })}>下一页<ArrowRight size={15} aria-hidden="true" /></Link>}
+          </nav>
+        </div>
+      ) : (
+        <p className="admin-card admin-empty-state">{filters.size ? "没有匹配的收藏" : "粘贴链接，保存第一篇文章"}</p>
       )}
+      {details && <ReferenceDetail key={details.item.id} details={details} returnHref={returnHref} topics={topics} categories={categories} tagOptions={tags} />}
     </div>
   );
 }

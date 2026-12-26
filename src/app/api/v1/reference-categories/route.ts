@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export function GET() {
-  return apiJson({ data: listReferenceLibraryCategories() }, 200, { cache: "short" });
+  return apiJson({ data: listReferenceLibraryCategories(true) }, 200);
 }
 
 export function OPTIONS() {

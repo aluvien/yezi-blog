@@ -138,9 +138,9 @@ function RepoRow({ repo, onError }: { repo: GithubRepository; onError: (message:
   );
 }
 
-export default function GithubAdminPanel({ repositories }: { repositories: GithubRepository[] }) {
+export default function GithubAdminPanel({ repositories, total, initialUrl = "" }: { repositories: GithubRepository[]; total: number; initialUrl?: string }) {
   const router = useRouter();
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialUrl);
   const [error, setError] = useState("");
   const [registering, startRegister] = useTransition();
   const [syncingAll, startSyncAll] = useTransition();
@@ -176,14 +176,14 @@ export default function GithubAdminPanel({ repositories }: { repositories: Githu
             className="min-w-0 flex-1 rounded-lg border border-neutral-300 px-3 py-2 text-base"
           />
           <button type="button" disabled={registering} onClick={register} className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{registering ? "登记中…" : "登记仓库"}</button>
-          <button type="button" disabled={syncingAll || repositories.length === 0} onClick={syncAll} className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50">{syncingAll ? "同步中…" : `全部同步（${repositories.length}）`}</button>
+          <button type="button" disabled={syncingAll || total === 0} onClick={syncAll} className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50">{syncingAll ? "同步中…" : `全部同步（${total}）`}</button>
         </div>
         {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
         <p className="mt-2 text-xs text-neutral-400">登记时会尽力同步一次元数据。前台只读数据库快照，不实时请求 GitHub；同步失败只影响这张表，不影响小记页面。</p>
       </div>
 
       {repositories.length === 0 ? (
-        <p className="py-10 text-center text-sm text-neutral-400">还没有登记 GitHub 仓库。</p>
+        <p className="py-10 text-center text-sm text-neutral-400">当前页没有 GitHub 仓库。</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {repositories.map((repo) => <RepoRow key={repo.id} repo={repo} onError={setError} />)}

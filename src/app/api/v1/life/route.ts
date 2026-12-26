@@ -10,7 +10,7 @@ export function GET(request: Request) {
   return apiJson({
     data: feed.items.map(publicLifeFeedItem),
     meta: { page, limit, total: feed.total, total_pages: Math.ceil(feed.total / limit) },
-  }, 200, { cache: "short" });
+  }, 200);
 }
 
 export function OPTIONS() {

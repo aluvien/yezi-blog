@@ -7,11 +7,17 @@ import {
   failArticleReferenceArchiveJob,
   findActiveArticleReferenceArchiveJob,
   getArticleReferenceArchiveJobRecord,
+  getReferenceLibraryItem,
+  getReferenceLibraryItemByCanonicalUrl,
+  setReferenceParseState,
+  upsertReferenceLibrarySnapshot,
   listQueuedArticleReferenceArchiveJobs,
   pruneArticleReferenceArchiveJobs,
   recoverStaleArticleReferenceArchiveJobs,
 } from "@/lib/db/references";
 import type { ArticleReferenceArchiveJobRecord, ArticleReferenceArchiveJobState } from "@/lib/db/types";
+import { currentDataEpoch, dataWriteRejection } from "@/lib/cloud-restore-guard";
+import type { fetchReferenceArchiveDocument } from "@/lib/article-reference-server";
 import type { ReferenceArchiveReport } from "@/lib/article-reference-archive";
 import { normalizeReferenceUrl } from "@/lib/article-reference-normalize-url";
 
@@ -102,14 +108,32 @@ function startQueuedArticleReferenceArchiveJobs(): void {
 }
 
 /** 由 route handler 的 after() 执行，任何异常都会保留为可见的具体错误。 */
-export async function runArticleReferenceArchiveJob(jobId: string): Promise<void> {
+export async function runArticleReferenceArchiveJob(jobId: string, fetchDocument?: typeof fetchReferenceArchiveDocument): Promise<void> {
   if (!claimArticleReferenceArchiveJob(jobId)) return;
   const running = getArticleReferenceArchiveJobRecord(jobId);
   if (!running) return;
+  const reference = getReferenceLibraryItemByCanonicalUrl(running.url);
+  const epoch = currentDataEpoch();
+  function beforeWrite() {
+    const rejection = dataWriteRejection(epoch);
+    if (rejection) throw new Error(rejection);
+    if (reference && !getReferenceLibraryItem(reference.id)) throw new Error("收藏已被移除");
+  }
   try {
     // Load the HTML parser and archive implementation only when a job is claimed.
     const { captureArticleReferenceArchive } = await import("@/lib/article-reference-archive");
-    const result = await captureArticleReferenceArchive(running.url, { cacheImages: true });
+    const fetchPage = fetchDocument ?? (await import("@/lib/article-reference-server")).fetchReferenceArchiveDocument;
+    const document = await fetchPage(running.url);
+    beforeWrite();
+    if (reference) {
+      // 归档与元信息共用一次抓取。正文提取失败时仍保留已取得的标题等信息。
+      const canonical = getReferenceLibraryItemByCanonicalUrl(document.snapshot.canonicalUrl);
+      const canonicalUrl = canonical && canonical.id !== reference.id ? reference.canonical_url : document.snapshot.canonicalUrl;
+      document.snapshot = { ...document.snapshot, url: reference.url, canonicalUrl };
+      upsertReferenceLibrarySnapshot(document.snapshot);
+      setReferenceParseState(reference.id, "ready");
+    }
+    const result = await captureArticleReferenceArchive(running.url, { cacheImages: true, document, beforeWrite });
     // 轮询只需要状态摘要；不要把可能数 MB 的正文 HTML/Markdown 在内存里再保留十分钟。
     completeArticleReferenceArchiveJob(jobId, {
       archive: {
@@ -128,6 +152,10 @@ export async function runArticleReferenceArchiveJob(jobId: string): Promise<void
     });
   } catch (error) {
     const message = safeError(error);
+    if (dataWriteRejection(epoch)) return;
+    if (reference && getReferenceLibraryItem(reference.id)?.parse_status === "pending") {
+      setReferenceParseState(reference.id, "failed", message);
+    }
     failArticleReferenceArchiveJob(jobId, message);
     console.error("[article-reference-archive] job failed", { jobId, url: running.url, error: message });
   } finally {

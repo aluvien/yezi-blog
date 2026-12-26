@@ -2,7 +2,7 @@ import AttachmentTrash from "@/components/admin/AttachmentTrash";
 import { listTrashedAttachments } from "@/lib/attachment-trash";
 import type { AttachmentReference } from "@/lib/db";
 import Link from "next/link";
-import { listAttachments } from "@/lib/db";
+import { listAttachments, listTrackedAttachmentsPage } from "@/lib/db";
 import { compressAttachmentAction, compressUntrackedAttachmentAction, deleteAttachmentAction, deleteUntrackedAttachmentAction } from "@/lib/actions/attachments";
 import DeleteButton from "@/components/admin/DeleteButton";
 import ClearUnusedAttachmentsButton from "@/components/admin/ClearUnusedAttachmentsButton";
@@ -31,19 +31,27 @@ function referenceLink(ref: AttachmentReference): string {
 }
 const referenceLabels: Record<AttachmentReference["type"], string> = { post: "文章", moment: "絮语", setting: "站点设置", life_event: "小记", work: "作品", github_repository: "仓库", reference: "引用" };
 
-export default function AdminAttachmentsPage() {
-  const attachments = listAttachments();
-  const unusedCount = attachments.filter((attachment) => !attachment.referenced).length;
+export default async function AdminAttachmentsPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string; scan?: string }> }) {
+  const params = await searchParams;
+  const page = Math.min(10000, Math.max(1, Number.parseInt(params.page || "1", 10) || 1));
+  const q = (params.q || "").slice(0, 200);
+  const scanned = params.scan === "1" ? listAttachments() : null;
+  const result = scanned ? { items: scanned.filter(item => item.path.toLowerCase().includes(q.toLowerCase()) || item.original_name.toLowerCase().includes(q.toLowerCase())).slice((page - 1) * 30, page * 30 + 1), hasMore: false } : listTrackedAttachmentsPage(page, q);
+  const hasMore = scanned ? result.items.length > 30 : result.hasMore;
+  const attachments = result.items.slice(0, 30);
+  const unusedCount = scanned?.filter((attachment) => !attachment.referenced).length ?? 0;
+  const pageUrl = (n: number) => `/admin/attachments?${new URLSearchParams({ page: String(n), q, ...(scanned ? { scan: "1" } : {}) })}`;
 
   return (
     <div className="admin-page flex flex-col gap-4">
       <AdminPageHeader
         eyebrow="ATTACHMENTS"
-        title={`附件管理（${attachments.length}）`}
-        description="同时扫描上传目录；目录中未入库、未被使用的文件也可以安全清理。"
-        actions={<ClearUnusedAttachmentsButton count={unusedCount} />}
+        title="附件管理"
+        description="默认只浏览已入库附件，不检查引用。按需扫描上传目录可检查引用和未入库文件并清理。"
+        actions={scanned ? <ClearUnusedAttachmentsButton count={unusedCount} /> : <Link href="/admin/attachments?scan=1" className="admin-button">扫描上传目录</Link>}
       />
 
+      <form className="flex gap-2"><input name="q" defaultValue={q} placeholder="搜索附件" className="rounded-lg border px-3 py-2" />{scanned && <input type="hidden" name="scan" value="1" />}<button className="admin-button">搜索</button></form>
       {attachments.length === 0 ? (
         <p className="admin-card admin-empty-state">还没有上传附件</p>
       ) : (
@@ -55,7 +63,7 @@ export default function AdminAttachmentsPage() {
             >
               {attachment.mime_type.startsWith("image/") ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={attachment.path} alt="" className="h-14 w-14 shrink-0 rounded-lg border border-neutral-200 object-cover" />
+                <img loading="lazy" src={attachment.path} alt="" className="h-14 w-14 shrink-0 rounded-lg border border-neutral-200 object-cover" />
               ) : (
                 <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-xs font-medium uppercase text-neutral-500">
                   {attachment.mime_type.split("/").pop()?.slice(0, 5) || "file"}
@@ -69,8 +77,8 @@ export default function AdminAttachmentsPage() {
                   <span className="shrink-0">{formatDate(attachment.created_at)}</span>
                 </p>
                 <div className="mt-2 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-xs">
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 ${attachment.referenced ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"}`}>
-                    {attachment.tracked ? (attachment.referenced ? "已引用" : "未引用") : "目录未入库"}
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 ${attachment.referenced === null ? "bg-neutral-100 text-neutral-600" : attachment.referenced ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"}`}>
+                    {attachment.referenced === null ? "引用未检查" : attachment.tracked ? (attachment.referenced ? "已引用" : "未引用") : "目录未入库"}
                   </span>
                   {attachment.references.map((ref, i) => (
                     <Link
@@ -91,10 +99,10 @@ export default function AdminAttachmentsPage() {
                     action={attachment.tracked ? compressAttachmentAction.bind(null, attachment.id) : compressUntrackedAttachmentAction.bind(null, attachment.path)}
                   />
                 )}
-                {!attachment.referenced && (
+                {attachment.referenced !== true && (
                   <DeleteButton
                     action={attachment.tracked ? deleteAttachmentAction.bind(null, attachment.id) : deleteUntrackedAttachmentAction.bind(null, attachment.path)}
-                    confirmText={attachment.tracked ? "将这个未引用附件移入回收站？之后可以恢复。" : "将这个目录附件移入回收站？之后可以恢复。"}
+                    confirmText={attachment.referenced === null ? "检查引用后将附件移入回收站？正在使用的附件不会删除。" : attachment.tracked ? "将这个未引用附件移入回收站？之后可以恢复。" : "将这个目录附件移入回收站？之后可以恢复。"}
                   />
                 )}
               </div>
@@ -102,6 +110,7 @@ export default function AdminAttachmentsPage() {
           ))}
         </ul>
       )}
+      <nav className="flex gap-4" aria-label="附件分页">{page > 1 && <Link href={pageUrl(page - 1)}>上一页</Link>}<span>第 {page} 页</span>{hasMore && <Link href={pageUrl(page + 1)}>下一页</Link>}</nav>
       <AttachmentTrash files={listTrashedAttachments()} />
     </div>
   );

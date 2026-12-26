@@ -146,11 +146,12 @@ export function deleteGithubRepository(id: number): void {
   transaction();
 }
 
-export type GithubRepositoryListOptions = { limit?: number; offset?: number; featuredOnly?: boolean };
+export type GithubRepositoryListOptions = { publicOnly?: boolean; limit?: number; offset?: number; featuredOnly?: boolean };
 
 export function listGithubRepositories(options: GithubRepositoryListOptions = {}): GithubRepository[] {
   const { limit, offset, featuredOnly } = options;
-  const where = featuredOnly ? "WHERE featured = 1" : "";
+  const filters = [featuredOnly && "featured = 1", options.publicOnly && "visibility='public'"].filter(Boolean);
+  const where = filters.length ? "WHERE "+filters.join(" AND ") : "";
   let sql = `SELECT * FROM github_repositories ${where} ORDER BY featured DESC, registered_at DESC, id DESC`;
   const params: number[] = [];
   if (Number.isInteger(limit) && (limit as number) > 0) {
@@ -164,8 +165,8 @@ export function listGithubRepositories(options: GithubRepositoryListOptions = {}
   return db.prepare(sql).all(...params) as GithubRepository[];
 }
 
-export function countGithubRepositories(): number {
-  return Number((db.prepare("SELECT COUNT(*) AS c FROM github_repositories").get() as { c: number }).c);
+export function countGithubRepositories(publicOnly = false): number {
+  return Number((db.prepare("SELECT COUNT(*) AS c FROM github_repositories"+(publicOnly?" WHERE visibility='public'":"")).get() as { c: number }).c);
 }
 
 export function getGithubRepositoriesByIds(ids: number[]): Map<number, GithubRepository> {

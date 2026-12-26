@@ -1,5 +1,11 @@
 "use client";
 
+import PostHistory from "./PostHistory";
+import { EditorLinks, EditorSources } from "./PostSources";
+import EditorGallery from "./EditorGallery";
+import type { LinkedPost } from "@/lib/admin/editor-references";
+import type { Revision } from "@/lib/admin/editor-history";
+import { encodeArticleReferenceMarker } from "@/lib/article-reference";
 import EditorDraftNotice from "./EditorDraftNotice";
 import { useEditorDraft } from "@/hooks/useEditorDraft";
 import { isPostEditorDraft, type PostEditorDraft } from "@/lib/editor-draft";
@@ -38,9 +44,12 @@ function isSafeMarkdownUrl(value: string) {
   }
 }
 
-export default function PostForm({ post, initialAttachments = [], initialReferences = [], availableImageAttachments = [], categories = [], usedTags = [], openReferenceDialog = false }: { post?: Post; initialAttachments?: Attachment[]; initialReferences?: ArticleReferenceSnapshot[]; availableImageAttachments?: Attachment[]; categories?: string[]; usedTags?: Array<{ tag: string; count: number }>; openReferenceDialog?: boolean }) {
+export default function PostForm({ post, initialAttachments = [], initialReferences = [], sourceReferenceId, initialHistory, topics, incoming = [], categories = [], usedTags = [], openReferenceDialog = false }: { post?: Post; initialAttachments?: Attachment[]; initialReferences?: ArticleReferenceSnapshot[]; sourceReferenceId?: number; initialHistory: Revision[]; incoming?: LinkedPost[]; topics: { id: number; name: string }[]; categories?: string[]; usedTags?: Array<{ tag: string; count: number }>; openReferenceDialog?: boolean }) {
   const router = useRouter();
-  const [title, setTitle] = useState(post?.title ?? "");
+  const seed = sourceReferenceId ? initialReferences[0] : undefined;
+  const initialTitle = post?.title ?? seed?.title ?? "";
+  const initialContent = post?.content ?? (seed ? `${encodeArticleReferenceMarker(seed)}\n\n` : "");
+  const [title, setTitle] = useState(initialTitle);
   const [seoDescription, setSeoDescription] = useState(post?.seo_description ?? "");
   const [seoNoindex, setSeoNoindex] = useState(post?.seo_noindex === 1);
   const [slug, setSlug] = useState(post?.slug ?? "");
@@ -48,7 +57,7 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
   const [tags, setTags] = useState(parsePostTags(post?.tags).join(", "));
   const [attachments, setAttachments] = useState<Attachment[]>(initialAttachments);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
-  const [content, setContent] = useState(post?.content ?? "");
+  const [content, setContent] = useState(initialContent);
   const [referenceSnapshots, setReferenceSnapshots] = useState<ArticleReferenceSnapshot[]>(initialReferences);
   const [cover, setCover] = useState<string | null>(post?.cover ?? null);
   const [status, setStatus] = useState<"draft" | "published">(post?.status ?? "draft");
@@ -75,17 +84,28 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
   const selectionRef = useRef<TextRange | null>(null);
   const dialogRangeRef = useRef<TextRange | null>(null);
   const selectedTags = parsePostTags(tags);
-  const galleryAttachments = [...initialAttachments, ...availableImageAttachments]
-    .filter((attachment) => attachment.id > 0 && attachment.mime_type.startsWith("image/"))
-    .filter((attachment, index, all) => all.findIndex((item) => item.id === attachment.id) === index);
-
   const draftValue = { title, slug, category, tags, content, cover, status, attachments, referenceSnapshots, seoDescription, seoNoindex };
+  function restore(value: PostEditorDraft) {
+    setTitle(value.title);
+    setSlug(value.slug);
+    setCategory(value.category);
+    setTags(value.tags);
+    setContent(value.content);
+    setCover(value.cover);
+    setStatus(value.status);
+    setAttachments(value.attachments);
+    setReferenceSnapshots(value.referenceSnapshots);
+    setSeoDescription(value.seoDescription ?? post?.seo_description ?? "");
+    setSeoNoindex(value.seoNoindex ?? (post?.seo_noindex === 1));
+    selectionRef.current = null;
+    setPreview(false);
+  }
   const draft = useEditorDraft<PostEditorDraft>({
-    draftKey: `post:${post?.id ?? "new"}`,
+    draftKey: sourceReferenceId ? `post:new:${sourceReferenceId}` : `post:${post?.id ?? "new"}`,
     value: draftValue,
-    initial: { title: post?.title ?? "", slug: post?.slug ?? "", category: post?.category ?? "", tags: parsePostTags(post?.tags).join(", "), content: post?.content ?? "", cover: post?.cover ?? null, status: post?.status ?? "draft", attachments: initialAttachments, referenceSnapshots: initialReferences, seoDescription: post?.seo_description ?? "", seoNoindex: post?.seo_noindex === 1 },
+    initial: { title: initialTitle, slug: post?.slug ?? "", category: post?.category ?? "", tags: parsePostTags(post?.tags).join(", "), content: initialContent, cover: post?.cover ?? null, status: post?.status ?? "draft", attachments: initialAttachments, referenceSnapshots: initialReferences, seoDescription: post?.seo_description ?? "", seoNoindex: post?.seo_noindex === 1 },
     validate: isPostEditorDraft,
-    restore: value => { setTitle(value.title); setSlug(value.slug); setCategory(value.category); setTags(value.tags); setContent(value.content); setCover(value.cover); setStatus(value.status); setAttachments(value.attachments); setReferenceSnapshots(value.referenceSnapshots); setSeoDescription(value.seoDescription ?? post?.seo_description ?? ""); setSeoNoindex(value.seoNoindex ?? (post?.seo_noindex === 1)); },
+    restore,
   });
 
   function submit() {
@@ -93,7 +113,15 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
     startTransition(async () => {
       try {
         const data = { title, slug, content, cover, category, tags, attachmentIds: attachments.map((attachment) => attachment.id), referenceSnapshots, status, seoDescription, seoNoindex };
-        const r = post ? await updatePostAction(post.id, data) : await createPostAction(data);
+        const save = (confirmPrivateReferences: boolean) => post
+          ? updatePostAction(post.id, { ...data, confirmPrivateReferences })
+          : createPostAction({ ...data, confirmPrivateReferences }, sourceReferenceId);
+        let r = await save(false);
+        if (!r.ok && r.privateReferences?.length) {
+          const titles = r.privateReferences.map(title => `《${title}》`).join("\n");
+          if (!window.confirm(`发布后，以下私密收藏的引用卡片将公开显示，包含标题、网址、摘要等信息。\n\n${titles}\n\n确认发布？`)) return;
+          r = await save(true);
+        }
         if (!r.ok) {
           setError(r.error);
           return;
@@ -428,6 +456,9 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
       </div>
       <div className="admin-card admin-form-panel admin-editor-main">
         <EditorDraftNotice draft={draft} />
+        <PostHistory scope={{ postId: post?.id, referenceId: sourceReferenceId }} initial={initialHistory}
+          value={draftValue} enabled={!pending && !draft.offer && (draft.dirty || Boolean(seed && !initialHistory.length))}
+          restore={restore} />
         <div>
           <label htmlFor="post-title" className="mb-1 block text-sm font-medium text-neutral-700">标题</label>
           <input
@@ -501,6 +532,12 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
           <p className="text-[11px] font-medium tracking-[0.14em] text-accent">文章设置</p>
           <p className="mt-1 text-xs text-neutral-400">附件、状态和索引信息</p>
         </div>
+        <EditorSources topics={topics} insert={snapshot => {
+          setPreview(false);
+          setReferenceSnapshots(current => [...current.filter(item => item.canonicalUrl !== snapshot.canonicalUrl), snapshot]);
+          insertReferenceMarker(encodeArticleReferenceMarker(snapshot));
+        }} />
+        <EditorLinks incoming={incoming} postId={post?.id} content={content} cover={cover} />
         <section className="admin-card admin-editor-section">
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -688,34 +725,10 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
               )}
 
               {markdownDialog === "gallery" && (
-                <fieldset className="rounded-lg border border-neutral-200 bg-neutral-50 p-3">
-                  <legend className="px-1 text-xs font-medium text-neutral-700">优先使用已上传图片</legend>
-                  {galleryAttachments.length > 0 ? (
-                    <div className="mt-1 grid max-h-56 grid-cols-3 gap-2 overflow-y-auto pr-1">
-                      {galleryAttachments.map((attachment) => {
-                        const selected = dialogSelectedAttachments.some((item) => item.id === attachment.id);
-                        return (
-                          <button
-                            key={attachment.id}
-                            type="button"
-                            aria-label={`选择图片：${attachment.original_name}`}
-                            aria-pressed={selected}
-                            onClick={() => setDialogSelectedAttachments((current) => current.some((item) => item.id === attachment.id) ? current.filter((item) => item.id !== attachment.id) : [...current, attachment])}
-                            className={`overflow-hidden rounded-lg border text-left transition-colors ${selected ? "border-accent ring-2 ring-accent/20" : "border-neutral-200 hover:border-accent/50"}`}
-                          >
-                            {/* 后台图片路径由本地上传目录提供，原生 img 可避免额外的远程域名配置。 */}
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={attachment.path} alt="" className="aspect-square w-full object-cover" />
-                            <span className="block truncate px-1.5 py-1 text-[11px] text-neutral-600" title={attachment.original_name}>{attachment.original_name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-xs text-neutral-400">暂无已上传图片，可继续上传新图片。</p>
-                  )}
-                  {dialogSelectedAttachments.length > 0 && <p className="mt-2 text-xs text-neutral-500">已选择 {dialogSelectedAttachments.length} 张，插入时会按选择顺序排列。</p>}
-                </fieldset>
+                <EditorGallery selected={dialogSelectedAttachments} onToggle={attachment =>
+                  setDialogSelectedAttachments(current => current.some(item => item.id === attachment.id)
+                    ? current.filter(item => item.id !== attachment.id) : [...current, attachment])
+                } />
               )}
 
               <label className="text-sm text-neutral-700">

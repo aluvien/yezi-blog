@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { listCommentsForAdmin } from "@/lib/db";
+import { listCommentsForAdmin, countCommentsForAdmin } from "@/lib/db";
 import { formatDate } from "@/lib/format";
 import CommentActions from "@/components/admin/CommentActions";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
@@ -8,15 +8,16 @@ export const dynamic = "force-dynamic";
 
 type Filter = "all" | "pending" | "approved";
 
-export default async function AdminCommentsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status: rawStatus } = await searchParams;
+export default async function AdminCommentsPage({ searchParams }: { searchParams: Promise<{ status?: string; page?: string }> }) {
+  const { status: rawStatus, page: rawPage } = await searchParams;
+  const page = Math.min(10000, Math.max(1, Number.parseInt(rawPage || "1", 10) || 1));
   const status: Filter = rawStatus === "pending" || rawStatus === "approved" ? rawStatus : "all";
-  const allComments = listCommentsForAdmin();
-  const comments = status === "all" ? allComments : allComments.filter((comment) => comment.status === status);
-  const pendingCount = allComments.filter((comment) => comment.status === "pending").length;
-  const approvedCount = allComments.length - pendingCount;
+  const comments = listCommentsForAdmin({ status, limit: 30, offset: (page - 1) * 30 });
+  const pendingCount = countCommentsForAdmin("pending");
+  const approvedCount = countCommentsForAdmin("approved");
+  const total = countCommentsForAdmin(status);
   const tabs: Array<{ value: Filter; label: string; count: number }> = [
-    { value: "all", label: "全部", count: allComments.length },
+    { value: "all", label: "全部", count: pendingCount + approvedCount },
     { value: "pending", label: "待审核", count: pendingCount },
     { value: "approved", label: "已公开", count: approvedCount },
   ];
@@ -74,6 +75,7 @@ export default async function AdminCommentsPage({ searchParams }: { searchParams
           );
         })}
       </ul>
+      <nav className="flex gap-4" aria-label="评论分页">{page > 1 && <Link href={`/admin/comments?status=${status}&page=${page - 1}`}>上一页</Link>}<span>第 {page} 页</span>{page * 30 < total && <Link href={`/admin/comments?status=${status}&page=${page + 1}`}>下一页</Link>}</nav>
     </div>
   );
 }

@@ -29,9 +29,9 @@ const LIFE_FEED_UNION = `
   UNION ALL
   SELECT 'work' AS type, id, created_at AS sort_time FROM works
   UNION ALL
-  SELECT 'github_repository' AS type, id, registered_at AS sort_time FROM github_repositories
+  SELECT 'github_repository' AS type, id, registered_at AS sort_time FROM github_repositories WHERE visibility='public'
   UNION ALL
-  SELECT 'reference' AS type, id, COALESCE(NULLIF(saved_at, ''), created_at) AS sort_time FROM reference_library
+  SELECT 'reference' AS type, id, COALESCE(NULLIF(saved_at, ''), created_at) AS sort_time FROM reference_library WHERE visibility='public'
 `;
 
 export function countLifeFeedItems(): number {
@@ -39,8 +39,8 @@ export function countLifeFeedItems(): number {
     SELECT
       (SELECT COUNT(*) FROM life_events)
       + (SELECT COUNT(*) FROM works)
-      + (SELECT COUNT(*) FROM github_repositories)
-      + (SELECT COUNT(*) FROM reference_library) AS count
+      + (SELECT COUNT(*) FROM github_repositories WHERE visibility='public')
+      + (SELECT COUNT(*) FROM reference_library WHERE visibility='public') AS count
   `).get() as { count: number };
   return Number(row.count) || 0;
 }

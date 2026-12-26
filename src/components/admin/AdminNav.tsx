@@ -2,35 +2,47 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, FileText, LayoutDashboard, MessageCircle, Music2, Palette, Paperclip, Settings, ShieldCheck, Tags, UserRound, Wind, type LucideIcon } from "lucide-react";
+import { Bookmark, BookOpen, Database, FileText, GitBranch, Layers3, LayoutDashboard, Trash2, MessageCircle, Music2, Palette, Paperclip, Settings, ShieldCheck, Tags, UserRound, Wind, type LucideIcon } from "lucide-react";
 
 type AdminNavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean; pending?: boolean; match?: string[] };
 
 export const ADMIN_NAV: Array<{ group: string; items: AdminNavItem[] }> = [
   { group: "工作台", items: [{ href: "/admin", label: "后台概览", icon: LayoutDashboard, exact: true }] },
-  { group: "内容", items: [
+  { group: "内容管理", items: [
     { href: "/admin/posts", label: "文章", icon: FileText },
     { href: "/admin/moments", label: "絮语", icon: Wind },
-    { href: "/admin/life", label: "小记", icon: BookOpen, match: ["/admin/life", "/admin/works", "/admin/references"] },
-    { href: "/admin/categories", label: "分类与标签", icon: Tags },
-    { href: "/admin/attachments", label: "附件管理", icon: Paperclip },
+    { href: "/admin/life", label: "小记", icon: BookOpen, match: ["/admin/life/milestones", "/admin/works"] },
+    { href: "/admin/comments", label: "评论管理", icon: MessageCircle, pending: true },
   ] },
-  { group: "互动", items: [{ href: "/admin/comments", label: "评论管理", icon: MessageCircle, pending: true }] },
-  { group: "设置", items: [
+  { group: "我的资料库", items: [
+    { href: "/admin/references", label: "收藏文章", icon: Bookmark, match:["/admin/references","/admin/capture"] },
+    { href: "/admin/life/github", label: "GitHub", icon: GitBranch },
+    { href: "/admin/topics", label: "主题管理", icon: Layers3, match:["/admin/topics","/admin/organize"] },
+    { href: "/admin/categories", label: "分类与标签", icon: Tags },
+  ] },
+  { group: "资源管理", items: [
+    { href: "/admin/attachments", label: "附件管理", icon: Paperclip },
+    { href: "/admin/trash", label: "回收站", icon: Trash2 },
+  ] },
+  { group: "系统管理", items: [
     { href: "/admin/settings", label: "站点设置", icon: Settings, exact: true },
     { href: "/admin/settings/music", label: "音乐设置", icon: Music2 },
     { href: "/admin/settings/appearance", label: "外观主题", icon: Palette },
     { href: "/admin/settings/backups", label: "备份恢复", icon: ShieldCheck },
+    { href: "/admin/maintenance", label: "数据与维护", icon: Database },
     { href: "/admin/pages/about", label: "关于页面", icon: UserRound },
   ] },
 ];
 
 function isActive(pathname: string, item: Pick<AdminNavItem, "href" | "exact" | "match">) {
-  if (item.exact) return pathname === item.href;
+  if (item.exact || pathname === "/admin/life") return pathname === item.href;
   return (item.match ?? [item.href]).some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
 export function adminLocation(pathname: string) {
+  if (pathname === "/admin/capture") return { group: "我的资料库", label: "快捷收藏" };
+  if (pathname === "/admin/organize") return { group: "我的资料库", label: "辅助整理" };
+  if (pathname === "/admin/life") return { group: "内容管理", label: "小记" };
   if (pathname === "/admin/setup") return { group: "工作台", label: "首次设置" };
   for (const group of ADMIN_NAV) {
     const item = group.items.find(item => isActive(pathname, item));

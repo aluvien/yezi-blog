@@ -1,7 +1,9 @@
+import { archiveMatch } from "./archive-search";
+import { moveToTrash } from "./content-trash";
 // 文章引用、独立引用库、私有阅读归档与后台任务 DAO。
 import { db, now } from "./core";
 import { normalizeArticleReferenceSnapshot, type ArticleReferenceSnapshot } from "@/lib/article-reference";
-import { normalizePostTags, parsePostTags } from "@/lib/post-tags";
+import { normalizePostTags } from "@/lib/post-tags";
 import type {
   ArticleReference,
   ArticleReferenceWithPost,
@@ -89,6 +91,10 @@ export function upsertReferenceLibrarySnapshot(input: ArticleReferenceSnapshot, 
   const snapshot = normalizeArticleReferenceSnapshot(input);
   const canonicalUrl = snapshot.canonicalUrl || snapshot.url;
   if (!canonicalUrl) throw new Error("引用网址无效");
+  // A pasted URL can resolve to a different canonical URL. Retain the saved ID and its private fields.
+  db.prepare(`UPDATE reference_library SET canonical_url = ?
+    WHERE id = (SELECT id FROM reference_library WHERE url = ? ORDER BY id LIMIT 1)
+    AND NOT EXISTS (SELECT 1 FROM reference_library WHERE canonical_url = ?)`).run(canonicalUrl, snapshot.url, canonicalUrl);
   const normalizedTags = JSON.stringify(normalizeReferenceTags(metadata.tags));
   const normalizedCategory = String(category ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
   db.prepare(`
@@ -143,7 +149,7 @@ export function getReferenceLibraryItem(id: number): ReferenceLibraryItem | unde
   `).get(id) as ReferenceLibraryItem | undefined;
 }
 
-function getReferenceLibraryItemByCanonicalUrl(canonicalUrl: string): ReferenceLibraryItem | undefined {
+export function getReferenceLibraryItemByCanonicalUrl(canonicalUrl: string): ReferenceLibraryItem | undefined {
   return db.prepare(`
     SELECT rl.*, ara.captured_at AS archive_captured_at, ara.updated_at AS archive_updated_at, ara.cache_report AS archive_cache_report,
       COUNT(ar.id) AS linked_post_count,
@@ -157,7 +163,31 @@ function getReferenceLibraryItemByCanonicalUrl(canonicalUrl: string): ReferenceL
   `).get(canonicalUrl, canonicalUrl) as ReferenceLibraryItem | undefined;
 }
 
+export function updateReferenceSharing(id: number, visibility: "private" | "public", recommendation?: string): boolean {
+  if (visibility !== "private" && visibility !== "public") return false;
+  return db.prepare("UPDATE reference_library SET visibility=?, recommendation=coalesce(?,recommendation), updated_at=? WHERE id=?")
+    .run(visibility, recommendation === undefined ? null : cleanReferenceText(recommendation, 600), now(), id).changes > 0;
+}
+
+export function setReferenceParseState(id: number, status: ReferenceLibraryItem["parse_status"], error = "") {
+  return db.prepare("UPDATE reference_library SET parse_status=?, parse_error=?, updated_at=? WHERE id=?")
+    .run(status, error.slice(0, 500), now(), id).changes > 0;
+}
+
+export function listReferenceLibrarySources() {
+  return db.prepare("SELECT source_name AS source, count(*) AS count FROM reference_library WHERE source_name != '' GROUP BY source_name ORDER BY count DESC, source").all() as Array<{source:string;count:number}>;
+}
+
 export type ReferenceLibraryQuery = {
+  visibility?: string;
+  status?: string;
+  favorite?: boolean;
+  topicId?: number;
+  fullText?: boolean;
+  source?: string;
+  unorganized?: boolean;
+  savedSince?: string;
+  archiveFailed?: boolean;
   keyword?: string;
   category?: string;
   tag?: string;
@@ -167,12 +197,23 @@ export type ReferenceLibraryQuery = {
   order?: "updated" | "saved";
 };
 
-function referenceLibraryFilters(options: Pick<ReferenceLibraryQuery, "keyword" | "category" | "tag">): { where: string; parameters: string[] } {
+function referenceLibraryFilters(options: ReferenceLibraryQuery): { where: string; parameters: string[] } {
   const keyword = String(options.keyword ?? "").trim().slice(0, 120);
   const category = String(options.category ?? "").trim().slice(0, 80);
   const tag = String(options.tag ?? "").trim().replace(/^#+/, "").slice(0, 80);
   const conditions: string[] = [];
   const parameters: string[] = [];
+  for (const [field, value] of [["visibility", options.visibility], ["status", options.status], ["source_name", options.source]] as const) {
+    if (value) { conditions.push(`rl.${field} = ?`); parameters.push(value); }
+  }
+  if (options.favorite !== undefined) conditions.push(options.favorite ? "rl.favorite=1" : "rl.favorite=0");
+  if (options.savedSince) { conditions.push("coalesce(rl.saved_at,rl.created_at)>=?"); parameters.push(options.savedSince); }
+  if (options.archiveFailed) conditions.push(`(rl.parse_status='failed' OR (SELECT state FROM article_reference_archive_jobs j WHERE j.url=rl.url ORDER BY j.updated_at DESC, j.rowid DESC LIMIT 1)='failed')`);
+  if (options.topicId !== undefined) {
+    conditions.push("EXISTS (SELECT 1 FROM topic_items t WHERE t.type='reference' AND t.item_id=rl.id AND t.topic_id=?)");
+    parameters.push(String(options.topicId));
+  }
+  if (options.unorganized) conditions.push("trim(rl.category)='' AND rl.tags='[]' AND NOT EXISTS (SELECT 1 FROM topic_items t WHERE t.type='reference' AND t.item_id=rl.id)");
   if (category) {
     if (category === "__uncategorized") {
       conditions.push("trim(rl.category) = ''");
@@ -182,18 +223,16 @@ function referenceLibraryFilters(options: Pick<ReferenceLibraryQuery, "keyword" 
     }
   }
   if (keyword) {
-    conditions.push(`(
-      instr(lower(rl.title), lower(?)) > 0
-      OR instr(lower(rl.source_name), lower(?)) > 0
-      OR instr(lower(rl.author), lower(?)) > 0
-      OR instr(lower(rl.url), lower(?)) > 0
-      OR instr(lower(rl.description), lower(?)) > 0
-      OR instr(lower(rl.summary), lower(?)) > 0
-      OR instr(lower(rl.key_points), lower(?)) > 0
-      OR instr(lower(rl.category), lower(?)) > 0
-      OR instr(lower(rl.tags), lower(?)) > 0
-    )`);
-    parameters.push(...Array.from({ length: 9 }, () => keyword));
+    const fields = ["title","source_name","author","url","description","summary","key_points","category","tags","recommendation"];
+    if (options.fullText) fields.push("note");
+    const parts = fields.map(field => `instr(lower(rl.${field}),lower(?))>0`);
+    parameters.push(...fields.map(()=>keyword));
+    if (options.fullText) {
+      const archive = archiveMatch("rl",keyword);
+      parts.push(archive.sql);
+      parameters.push(...archive.params);
+    }
+    conditions.push("("+parts.join(" OR ")+")");
   }
   if (tag) {
     conditions.push("EXISTS (SELECT 1 FROM json_each(rl.tags) WHERE lower(json_each.value) = lower(?))");
@@ -267,16 +306,16 @@ export function listReferenceLibrary(options: ReferenceLibraryQuery = {}): Refer
   `).all(...selected.map((item) => item.id)) as ReferenceLibraryItem[];
 }
 
-export function countReferenceLibrary(options: Pick<ReferenceLibraryQuery, "keyword" | "category" | "tag"> = {}): number {
+export function countReferenceLibrary(options: ReferenceLibraryQuery = {}): number {
   const { where, parameters } = referenceLibraryFilters(options);
   return Number((db.prepare(`SELECT COUNT(*) AS count FROM reference_library rl ${where}`).get(...parameters) as { count: number }).count);
 }
 
-export function listReferenceLibraryCategories(): Array<{ category: string; count: number }> {
+export function listReferenceLibraryCategories(publicOnly = false): Array<{ category: string; count: number }> {
   return db.prepare(`
     SELECT category, COUNT(*) AS count
     FROM reference_library
-    WHERE trim(category) != ''
+    WHERE trim(category) != '' ${publicOnly ? "AND visibility='public'" : ""}
     GROUP BY category COLLATE NOCASE
     ORDER BY category COLLATE NOCASE ASC
   `).all() as Array<{ category: string; count: number }>;
@@ -284,17 +323,12 @@ export function listReferenceLibraryCategories(): Array<{ category: string; coun
 
 /** 聚合引用库已有标签，供后台编辑时复用；不混入文章标签导航。 */
 export function listReferenceLibraryTags(): Array<{ tag: string; count: number }> {
-  const tags = new Map<string, { tag: string; count: number }>();
-  const rows = db.prepare("SELECT tags FROM reference_library").all() as Array<{ tags: string }>;
-  for (const row of rows) {
-    for (const tag of parsePostTags(row.tags)) {
-      const key = tag.toLocaleLowerCase();
-      const current = tags.get(key);
-      if (current) current.count += 1;
-      else tags.set(key, { tag, count: 1 });
-    }
-  }
-  return [...tags.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, "zh-CN"));
+  return db.prepare(`
+    SELECT j.value AS tag, COUNT(*) AS count
+    FROM reference_library r JOIN json_each(CASE WHEN json_valid(r.tags) THEN r.tags ELSE '[]' END) j
+    WHERE j.type='text' AND trim(j.value)!=''
+    GROUP BY j.value COLLATE NOCASE ORDER BY count DESC, tag COLLATE NOCASE
+  `).all() as Array<{ tag: string; count: number }>;
 }
 
 /** 更新独立引用的分类和标签，不影响文章正文中的引用快照。 */
@@ -360,7 +394,10 @@ export function getReferencesByIds(ids: number[]): Map<number, ReferenceLibraryI
  */
 export function deleteReferenceLibrary(id: number): boolean {
   if (!Number.isInteger(id) || id <= 0) return false;
-  return db.prepare("DELETE FROM reference_library WHERE id = ?").run(id).changes > 0;
+  return db.transaction(() => {
+    moveToTrash("reference",id);
+    return db.prepare("DELETE FROM reference_library WHERE id = ?").run(id).changes > 0;
+  })();
 }
 
 /** 批量移除引用资料库记录；只处理正整数 ID，重复 ID 会自动去重。 */
@@ -368,7 +405,10 @@ export function deleteReferenceLibraryMany(ids: number[]): number {
   const uniqueIds = [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))].slice(0, 100);
   if (uniqueIds.length === 0) return 0;
   const placeholders = uniqueIds.map(() => "?").join(",");
-  return db.prepare(`DELETE FROM reference_library WHERE id IN (${placeholders})`).run(...uniqueIds).changes;
+  return db.transaction(() => {
+    for (const id of uniqueIds) moveToTrash("reference",id);
+    return db.prepare(`DELETE FROM reference_library WHERE id IN (${placeholders})`).run(...uniqueIds).changes;
+  })();
 }
 
 export function listArticleReferencesForPost(postId: number): ArticleReference[] {

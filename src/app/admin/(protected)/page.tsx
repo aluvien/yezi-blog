@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { hasPendingFirstRunSetup } from "@/lib/first-run-setup";
-import { Activity, ArrowRight, ChevronRight, FileText, GitBranch, MessageCircle, Music2, Paperclip, Plus, ShieldCheck, Wind } from "lucide-react";
+import { Activity, ArrowRight, Bookmark, ChevronRight, CircleAlert, FileText, FolderOpen, GitBranch, MessageCircle, Music2, Paperclip, Plus, ShieldCheck, Wind } from "lucide-react";
+import AdminReferenceAddButton from "@/components/admin/AdminReferenceAddButton";
+import { PendingReferenceRefresh } from "@/components/admin/ReferenceSelectionControls";
+import styles from "@/components/admin/ReferenceLibrary.module.css";
+import { countReferenceLibrary, listReferenceLibrary } from "@/lib/db/references";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import { lastBackupTimestamp } from "@/lib/backup";
 import { countAttachments, countMoments, countPendingComments, countPosts, listRecentlyEditedPosts } from "@/lib/db";
@@ -24,6 +28,12 @@ export default function AdminDashboard() {
   if (hasPendingFirstRunSetup()) redirect("/admin/setup");
   const pending = countPendingComments();
   const recentPosts = listRecentlyEditedPosts();
+  const recentReferences = listReferenceLibrary({ limit: 5, order: "saved" });
+  const tasks = [
+    { title: "待审核评论", count: pending, href: "/admin/comments", icon: MessageCircle },
+    { title: "尚未整理的收藏", count: countReferenceLibrary({ unorganized: true }), href: "/admin/references?unorganized=1", icon: FolderOpen },
+    { title: "解析或缓存失败", count: countReferenceLibrary({ archiveFailed: true }), href: "/admin/references?archiveFailed=1", icon: CircleAlert },
+  ];
   const music = getQQMusicHealthAlertState();
   const commit = deployedBuildCommit();
   let backupLabel = "暂无本地备份";
@@ -36,6 +46,7 @@ export default function AdminDashboard() {
   const stats = [
     { label: "文章", count: countPosts(), href: "/admin/posts", icon: FileText },
     { label: "絮语", count: countMoments(), href: "/admin/moments", icon: Wind },
+    { label: "收藏", count: countReferenceLibrary(), href: "/admin/references", icon: Bookmark },
     { label: "附件", count: countAttachments(), href: "/admin/attachments", icon: Paperclip },
   ];
 
@@ -48,7 +59,13 @@ export default function AdminDashboard() {
         </>
       } />
 
-      <div className="admin-card admin-dashboard-stats" role="group" aria-label="内容统计">
+      <section className={`admin-card ${styles.quickCollect}`} aria-label="快捷收集">
+        <h2>快捷收集</h2>
+        <AdminReferenceAddButton />
+      </section>
+      <PendingReferenceRefresh ids={recentReferences.filter(item => item.parse_status === "pending").map(item => item.id)} />
+
+      <div className={`admin-card admin-dashboard-stats ${styles.dashboardStats}`} role="group" aria-label="内容统计">
         {stats.map(({ label, count, href, icon: Icon }) => (
           <Link href={href} key={label}>
             <span className="admin-dashboard-icon"><Icon size={17} aria-hidden="true" /></span>
@@ -82,36 +99,66 @@ export default function AdminDashboard() {
               </ul>
             ) : <p className="admin-dashboard-empty">还没有文章</p>}
           </section>
-          {pending > 0 && (
-            <Link href="/admin/comments" className="admin-card admin-pending-banner">
-              <span className="admin-dashboard-icon"><MessageCircle size={17} aria-hidden="true" /></span>
-              <span className="admin-row-copy"><strong>{pending} 条评论待审核</strong><small>查看新留言</small></span>
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
-          )}
+          <section className="admin-card" aria-labelledby="admin-references-heading">
+            <div className="admin-section-heading">
+              <h2 id="admin-references-heading">最近收藏</h2>
+              <Link href="/admin/references">全部收藏 <ArrowRight size={14} aria-hidden="true" /></Link>
+            </div>
+            {recentReferences.length ? (
+              <ul className="admin-recent-list">
+                {recentReferences.map(item => (
+                  <li key={item.id}>
+                    <Link href={`/admin/references?id=${item.id}`}>
+                      <Bookmark className="admin-row-icon" size={16} aria-hidden="true" />
+                      <div className="admin-row-copy">
+                        <strong className="truncate">{item.title}</strong>
+                        <small className="truncate">{formatDateOnly(item.saved_at || item.created_at)} · {item.source_name || "网页"}</small>
+                      </div>
+                      <span className="admin-status-tag">{item.parse_status === "failed" ? "解析失败" : item.parse_status === "pending" ? "解析中" : item.visibility === "private" ? "私密" : "公开"}</span>
+                      <ChevronRight className="admin-row-icon" size={15} aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="admin-dashboard-empty">还没有收藏文章</p>}
+          </section>
         </div>
-
-        <section className="admin-card admin-site-status" aria-labelledby="admin-site-status-heading">
-          <div className="admin-section-heading">
-            <h2 id="admin-site-status-heading">站点状态</h2>
-            <Activity aria-hidden="true" size={16} />
-          </div>
-          <Link className="admin-site-fact" href="/admin/settings">
-            <span className="admin-dashboard-icon"><GitBranch aria-hidden="true" size={16} /></span>
-            <span className="admin-row-copy"><strong>GitHub 版本</strong><small>{commit === "development" ? "开发环境" : <span className="font-mono">{commit.slice(0, 7)}</span>}</small></span>
-            {commit !== "development" && <span className="admin-status-tag is-good">运行中</span>}
-          </Link>
-          <Link className="admin-site-fact" href="/admin/settings/music">
-            <span className="admin-dashboard-icon"><Music2 aria-hidden="true" size={16} /></span>
-            <span className="admin-row-copy"><strong>QQ 音乐</strong><small>{music.lastStatus ? musicLabels[music.lastStatus] : "暂无检测记录"}</small></span>
-            {music.lastStatus === "healthy" && <span className="admin-status-dot" aria-hidden="true" />}
-          </Link>
-          <Link className="admin-site-fact" href="/admin/settings/backups">
-            <span className="admin-dashboard-icon"><ShieldCheck aria-hidden="true" size={16} /></span>
-            <span className="admin-row-copy"><strong>数据库备份</strong><small>{backupLabel}</small></span>
-          </Link>
-          <Link className="admin-site-status-link" href="/admin/settings">管理站点 <ArrowRight size={14} aria-hidden="true" /></Link>
-        </section>
+        <div className="admin-dashboard-column">
+          <section className="admin-card" aria-labelledby="admin-tasks-heading">
+            <div className="admin-section-heading">
+              <h2 id="admin-tasks-heading">待办</h2>
+            </div>
+            {tasks.map(({ title, count, href, icon: Icon }) => (
+              <Link key={href} className="admin-site-fact" href={href}>
+                <span className="admin-dashboard-icon"><Icon aria-hidden="true" size={16} /></span>
+                <span className="admin-row-copy"><strong>{title}</strong></span>
+                <span className={count ? styles.taskCount : "admin-status-tag"}>{count}</span>
+                <ChevronRight size={15} className="admin-row-icon" aria-hidden="true" />
+              </Link>
+            ))}
+          </section>
+          <section className="admin-card admin-site-status" aria-labelledby="admin-site-status-heading">
+            <div className="admin-section-heading">
+              <h2 id="admin-site-status-heading">站点状态</h2>
+              <Activity aria-hidden="true" size={16} />
+            </div>
+            <Link className="admin-site-fact" href="/admin/settings">
+              <span className="admin-dashboard-icon"><GitBranch aria-hidden="true" size={16} /></span>
+              <span className="admin-row-copy"><strong>GitHub 版本</strong><small>{commit === "development" ? "开发环境" : <span className="font-mono">{commit.slice(0, 7)}</span>}</small></span>
+              {commit !== "development" && <span className="admin-status-tag is-good">运行中</span>}
+            </Link>
+            <Link className="admin-site-fact" href="/admin/settings/music">
+              <span className="admin-dashboard-icon"><Music2 aria-hidden="true" size={16} /></span>
+              <span className="admin-row-copy"><strong>QQ 音乐</strong><small>{music.lastStatus ? musicLabels[music.lastStatus] : "暂无检测记录"}</small></span>
+              {music.lastStatus === "healthy" && <span className="admin-status-dot" aria-hidden="true" />}
+            </Link>
+            <Link className="admin-site-fact" href="/admin/settings/backups">
+              <span className="admin-dashboard-icon"><ShieldCheck aria-hidden="true" size={16} /></span>
+              <span className="admin-row-copy"><strong>数据库备份</strong><small>{backupLabel}</small></span>
+            </Link>
+            <Link className="admin-site-status-link" href="/admin/settings">管理站点 <ArrowRight size={14} aria-hidden="true" /></Link>
+          </section>
+        </div>
       </div>
     </div>
   );

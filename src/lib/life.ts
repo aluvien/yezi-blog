@@ -59,8 +59,8 @@ export function getLifeCounts(): LifeCounts {
     all: countLifeFeedItems(),
     milestones: countLifeEvents(),
     works: countWorks(),
-    github: countGithubRepositories(),
-    references: countReferenceLibrary(),
+    github: countGithubRepositories(true),
+    references: countReferenceLibrary({ visibility: "public" }),
   };
 }
 
@@ -77,11 +77,11 @@ export function getLifeTabData(type: Exclude<LifeTab, "all">, searchParams: { pa
     base.total = countWorks();
     base.works = listWorks({ limit, offset });
   } else if (type === "github") {
-    base.total = countGithubRepositories();
-    base.repositories = listGithubRepositories({ limit, offset });
+    base.total = countGithubRepositories(true);
+    base.repositories = listGithubRepositories({ publicOnly: true, limit, offset });
   } else {
-    base.total = countReferenceLibrary();
-    base.references = listReferenceLibrary({ order: "saved", limit, offset });
+    base.total = countReferenceLibrary({ visibility: "public" });
+    base.references = listReferenceLibrary({ visibility: "public", order: "saved", limit, offset });
   }
   return base;
 }

@@ -21,7 +21,7 @@ export default async function AttachmentDetailPage({ params }: { params: Promise
 
   return (
     <div className="admin-page flex flex-col gap-5">
-      <AdminPageHeader backHref="/admin/attachments" backLabel="返回附件列表" eyebrow="ATTACHMENT DETAIL" title="附件详情" description="查看文件信息、引用关系，并对图片进行裁切处理。" />
+      <AdminPageHeader backHref="/admin/attachments" backLabel="返回附件列表" eyebrow="ATTACHMENT DETAIL" title="附件详情" description="查看文件信息，并对图片进行裁切处理。" />
 
       <div className="admin-card rounded-2xl bg-white p-5 shadow-sm">
         {isImage ? (

@@ -1,3 +1,4 @@
+import { moveToTrash } from "./content-trash";
 // 想法 DAO。
 import { db, now } from "./core";
 import { notifyHomeEdit } from "../home-font-refresh";
@@ -55,6 +56,7 @@ export function updateMoment(id: number, data: { content: string; images?: strin
 
 export function deleteMoment(id: number): void {
   const transaction = db.transaction(() => {
+    moveToTrash("moment", id);
     db.prepare("DELETE FROM comments WHERE target_type = 'moment' AND target_id = ?").run(id);
     db.prepare("DELETE FROM content_interactions WHERE target_type = 'moment' AND target_id = ?").run(id);
     db.prepare("DELETE FROM content_metrics WHERE target_type = 'moment' AND target_id = ?").run(id);

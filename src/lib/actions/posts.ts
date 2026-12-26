@@ -12,6 +12,7 @@ import type { ArticleReferenceSnapshot } from "@/lib/article-reference";
 import { generateTitleSlug } from "@/lib/slug-translation";
 
 export interface PostInput {
+  confirmPrivateReferences?: boolean;
   seoDescription?: string;
   seoNoindex?: boolean;
   title: string;
@@ -25,7 +26,7 @@ export interface PostInput {
   status: "draft" | "published";
 }
 
-export type ActionResult = { ok: true; message?: string; data?: unknown } | { ok: false; error: string };
+export type ActionResult = { ok: true; message?: string; data?: unknown } | { ok: false; error: string; privateReferences?: string[] };
 
 export type GeneratePostSlugResult =
   | { ok: true; slug: string; source: "llm" | "fallback"; fallbackReason?: string }
@@ -33,9 +34,9 @@ export type GeneratePostSlugResult =
 
 /** Server Action 入口：只做 Cookie 会话鉴权，业务逻辑在 @/lib/admin/posts。 */
 
-export async function createPostAction(data: PostInput): Promise<ActionResult> {
+export async function createPostAction(data: PostInput, referenceId?: number): Promise<ActionResult> {
   await requireAdmin();
-  return createPostEntry(data);
+  return createPostEntry(data, { referenceId: Number.isSafeInteger(referenceId) && referenceId! > 0 ? referenceId : undefined });
 }
 
 export async function updatePostAction(id: number, data: PostInput): Promise<ActionResult> {

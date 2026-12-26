@@ -104,7 +104,10 @@ export async function safeRemoteFetch(input: string, options: SafeRemoteFetchOpt
         settled = true;
         // Keep the abort listener until the body stream closes.  If the caller
         // times out while reading a large response, the socket is destroyed.
-        const body = Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
+        // The Fetch Response constructor forbids a body for these HTTP statuses.
+        const empty = [204, 205, 304].includes(incoming.statusCode ?? 0);
+        const body = empty ? null : Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
+        if (empty) incoming.resume();
         const finish = () => cleanup();
         incoming.once("close", finish);
         resolve(new Response(body, {

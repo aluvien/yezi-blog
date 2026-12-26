@@ -9,7 +9,7 @@ import { getArticleReferenceArchive, updateArticleReferenceSummary, upsertArticl
 import { analyzeReferenceReader, type ReferenceReaderBlock } from "@/lib/article-reference-ai";
 import type { ArticleReferenceSnapshot } from "@/lib/article-reference";
 import { getProjectRoot } from "@/lib/uploads";
-import { fetchReferenceArchiveDocument, normalizeReferenceUrl } from "@/lib/article-reference-server";
+import { fetchReferenceArchiveDocument, normalizeReferenceUrl, type ArticleReferenceArchiveDocument } from "@/lib/article-reference-server";
 import { detectSafeRasterImageMime } from "@/lib/image-signature";
 import { assertPublicRemoteUrl } from "@/lib/remote-url";
 import { safeRemoteFetch } from "@/lib/remote-fetch";
@@ -787,10 +787,14 @@ function writeRawSnapshot(canonicalUrl: string, html: string): string {
 }
 
 /** 抓取一次第三方页面，保存原始压缩快照及经阅读模式提取、净化后的私有正文。 */
-export async function captureArticleReferenceArchive(input: string, options: { cacheImages?: boolean } = {}): Promise<ArticleReferenceArchiveResult> {
+export async function captureArticleReferenceArchive(input: string, options: {
+  cacheImages?: boolean;
+  document?: ArticleReferenceArchiveDocument;
+  beforeWrite?: () => void;
+} = {}): Promise<ArticleReferenceArchiveResult> {
   const normalizedUrl = normalizeReferenceUrl(input);
   const before = getArticleReferenceArchive(normalizedUrl);
-  const document = await fetchReferenceArchiveDocument(normalizedUrl);
+  const document = options.document ?? await fetchReferenceArchiveDocument(normalizedUrl);
   const canonicalUrl = document.snapshot.canonicalUrl || document.snapshot.url;
   const reader = extractReaderSnapshot(document.html, document.finalUrl, document.text, canonicalUrl);
   if (!reader.html || !reader.text) throw new Error("未能提取可阅读的文章正文");
@@ -803,6 +807,7 @@ export async function captureArticleReferenceArchive(input: string, options: { c
     .update(`reader-pipeline:${REFERENCE_ARCHIVE_PIPELINE_VERSION}\n${ruleCleaned.html}`)
     .digest("hex");
   if (before?.content_hash === contentHash && before.reader_markdown) {
+    options.beforeWrite?.();
     const report = parseArchiveReport(before.cache_report);
     upsertReferenceLibrarySnapshot({ ...document.snapshot, canonicalUrl });
     return {
@@ -827,6 +832,7 @@ export async function captureArticleReferenceArchive(input: string, options: { c
   const images = options.cacheImages === false
     ? { html: proxifyReaderImages(aiFiltered.html, document.finalUrl), count: 0, reused: 0, skipped: 0 }
     : await cacheReaderImages(aiFiltered.html, canonicalUrl, document.finalUrl);
+  options.beforeWrite?.();
   const rawPath = writeRawSnapshot(canonicalUrl, document.html);
   const readerMarkdown = referenceReaderHtmlToMarkdown(images.html);
   const readerText = archiveText(images.html);

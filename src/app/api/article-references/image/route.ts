@@ -112,7 +112,7 @@ export async function GET(request: Request) {
         return new NextResponse(body, {
           headers: {
             "cache-control": knownPublicCover
-              ? "public, max-age=86400, stale-while-revalidate=604800"
+              ? "private, no-cache, must-revalidate"
               : "private, no-store, max-age=0",
             "content-type": contentType,
             "x-content-type-options": "nosniff",

@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import ReadingNotebook from "@/components/admin/ReadingNotebook";
+import { readingState } from "@/lib/admin/reading";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import { formatArticleReferenceDate } from "@/lib/article-reference";
 import { parseArchiveReport, referenceReaderHtmlToMarkdown } from "@/lib/article-reference-archive";
@@ -23,16 +25,17 @@ export default async function ArticleReferenceReaderPage({ params }: { params: P
   }
 
   return (
-    <div className="admin-page article-reference-reader-page flex flex-col gap-5">
+    <div className="admin-page admin-library-tools article-reference-reader-page flex flex-col gap-5">
       <div className="flex flex-col gap-2">
         <AdminPageHeader
-          backHref="/admin/references"
-          backLabel="返回引用管理"
+          backHref={`/admin/references?id=${reference.id}`}
+          backLabel="返回收藏详情"
           eyebrow="PRIVATE READING ARCHIVE"
           title={reference.title || "阅读缓存"}
-          description={archive ? `阅读模式已在 ${formatDate(archive.updated_at)} 更新；原网页内容仅保存于本地后台。` : "尚未保存阅读缓存。请返回引用管理后点击“缓存正文”。"}
+          description={archive ? `阅读模式已在 ${formatDate(archive.updated_at)} 更新；原网页内容仅保存于本地后台。` : "尚未保存阅读缓存。请返回收藏详情后点击“缓存正文”。"}
           actions={archive ? (
-            <div className="flex items-center gap-3 text-sm">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <a href={`/admin/posts/new?referenceId=${reference.id}`} className="text-accent">据此写作</a>
               <a href={reference.url} target="_blank" rel="noopener noreferrer" className="text-neutral-500 no-underline hover:text-neutral-900">打开原文 ↗</a>
               <a href={`/api/admin/article-references/${reference.id}/original`} className="text-neutral-500 no-underline hover:text-neutral-900">下载原始快照</a>
             </div>
@@ -41,7 +44,7 @@ export default async function ArticleReferenceReaderPage({ params }: { params: P
       </div>
 
       {!archive ? (
-        <div className="admin-card rounded-2xl bg-white p-6 text-sm leading-6 text-neutral-500 shadow-sm">这个引用还没有本地阅读缓存。缓存只在管理员主动读取或更新时创建，不会对访客公开。</div>
+        <div className="admin-card rounded-2xl bg-white p-6 text-sm leading-6 text-neutral-500 shadow-sm">网页正文尚未缓存。快捷收藏会在后台读取原文，失败后可以重新解析。阅读缓存仅自己可见。</div>
       ) : (
         <article className="article-reference-reader admin-card bg-white shadow-sm">
           <header className="border-b border-neutral-200 pb-5">
@@ -64,10 +67,9 @@ export default async function ArticleReferenceReaderPage({ params }: { params: P
               {archivePoints.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-neutral-600">{archivePoints.map((point) => <li key={point}>{point}</li>)}</ul>}
             </aside>
           )}
-          <div
-            className="article-reference-reader-content mt-7"
-            dangerouslySetInnerHTML={{ __html: renderMarkdown(archive.reader_markdown || referenceReaderHtmlToMarkdown(archive.reader_html)) }}
-          />
+          <ReadingNotebook key={archive.content_hash} referenceId={reference.id} contentHash={archive.content_hash}
+            initial={readingState(reference.id, archive.content_hash)}
+            html={renderMarkdown(archive.reader_markdown || referenceReaderHtmlToMarkdown(archive.reader_html))} />
         </article>
       )}
     </div>

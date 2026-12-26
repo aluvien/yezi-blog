@@ -1,94 +1,185 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import type { ReferenceTargetType } from "@/lib/db";
-import { updateReferenceCollectionAction } from "@/lib/actions/references";
+import Link from "next/link";
+import { Plus, Search, X } from "lucide-react";
+import {
+  addReferenceRelationAction, editReferenceAction, removeReferenceRelationAction, searchReferenceTargetsAction,
+} from "@/lib/actions/references";
+import type { ReferenceEdit, referenceEditDefaults } from "@/lib/admin/reference-management";
+import type { ReferenceTargetType } from "@/lib/db/types";
+import styles from "./ReferenceLibrary.module.css";
 
-const STATUS_LABELS: Record<string, string> = { inbox: "待读", read: "已读", archived: "已归档" };
+type Details = NonNullable<ReturnType<typeof referenceEditDefaults>>;
+type Topic = { id: number; name: string };
+const targetLabels: Record<ReferenceTargetType, string> = {
+  post: "文章", life_event: "生活节点", work: "作品", github_repository: "GitHub",
+};
 
-/** 收藏备注 / 状态 / 收藏标记的局部编辑；分类与标签仍由上方的既有表单维护，互不覆盖。 */
-export default function ReferenceCollectionEditor({
-  referenceId,
-  initialNote,
-  initialStatus,
-  initialFavorite,
-  savedAt,
-  relationCounts,
-}: {
-  referenceId: number;
-  initialNote: string;
-  initialStatus: string;
-  initialFavorite: boolean;
-  savedAt: string | null;
-  relationCounts: Record<ReferenceTargetType, number>;
+function ReferenceRelations({ id, relations, linkedTitles }: {
+  id: number;
+  relations: Details["relations"];
+  linkedTitles: string | null;
 }) {
   const router = useRouter();
-  const [note, setNote] = useState(initialNote);
-  const [status, setStatus] = useState(initialStatus);
-  const [favorite, setFavorite] = useState(initialFavorite);
-  const [error, setError] = useState("");
+  const [type, setType] = useState<ReferenceTargetType>("post");
+  const [targets, setTargets] = useState<Array<{ id: number; title: string }> | null>(null);
+  const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
 
-  function save() {
-    setError("");
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const keyword = String(new FormData(event.currentTarget).get("keyword") ?? "");
+    setMessage("");
     startTransition(async () => {
-      const r = await updateReferenceCollectionAction(referenceId, { note, status, favorite });
-      if (!r.ok) setError(r.error);
-      else router.refresh();
+      try {
+        setTargets(await searchReferenceTargetsAction(type, keyword));
+      } catch {
+        setMessage("搜索失败，请稍后重试");
+      }
     });
   }
 
-  const relationParts = (["post", "life_event", "work", "github_repository"] as const)
-    .map((type) => ({ type, count: relationCounts[type] }))
-    .filter((item) => item.count > 0);
+  function changeRelation(targetType: ReferenceTargetType, targetId: number, remove: boolean) {
+    const input = { reference_id: id, target_type: targetType, target_id: targetId };
+    setMessage("");
+    startTransition(async () => {
+      try {
+        const result = remove ? await removeReferenceRelationAction(input) : await addReferenceRelationAction(input);
+        if (result.ok) {
+          setTargets(null);
+          router.refresh();
+        } else setMessage(result.error);
+      } catch {
+        setMessage("更新关联失败，请重试");
+      }
+    });
+  }
 
   return (
-    <div className="admin-reference-collection mt-3 flex flex-col gap-2.5 rounded-xl bg-neutral-50 p-3">
-      <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-500">
-        <label htmlFor={`ref-fav-${referenceId}`} className="flex cursor-pointer items-center gap-1.5">
-          <input id={`ref-fav-${referenceId}`} type="checkbox" checked={favorite} onChange={(e) => setFavorite(e.target.checked)} className="h-3.5 w-3.5 accent-amber-500" />
-          <span>{favorite ? "★ 已收藏" : "☆ 收藏"}</span>
-        </label>
-        <label htmlFor={`ref-status-${referenceId}`} className="flex items-center gap-1.5">
-          状态
-          <select id={`ref-status-${referenceId}`} value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs">
-            {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <span>收藏于 {savedAt ? savedAt.slice(0, 10) : "—"}</span>
-        <span className="ml-auto">
-          关联内容：
-          {relationParts.length > 0
-            ? relationParts.map((item) => <span key={item.type} className="ml-1.5">{RELATION_LABEL[item.type]} {item.count}</span>)
-            : <span className="text-neutral-400">无</span>}
-        </span>
-      </div>
-      <div>
-        <label htmlFor={`ref-note-${referenceId}`} className="mb-1 block text-xs text-neutral-400">收藏备注（为什么保存 / 准备怎么用）</label>
-        <textarea
-          id={`ref-note-${referenceId}`}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          rows={2}
-          maxLength={2000}
-          placeholder="例如：博客升级 Next.js 16 缓存体系时重点参考。"
-          className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs leading-5 text-neutral-700 outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
-        />
-      </div>
-      {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
-      <div className="flex justify-end">
-        <button type="button" disabled={pending} onClick={save} className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs text-neutral-600 transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-50">
-          {pending ? "保存中…" : "保存收藏信息"}
-        </button>
-      </div>
-    </div>
+    <section className={styles.detailSection}>
+      <h3>关联内容</h3>
+      {linkedTitles && <p>已引用此收藏的文章 · {linkedTitles}</p>}
+      {relations.map(relation => (
+        <div key={relation.id} className={styles.relation}>
+          <span>{targetLabels[relation.target_type]} · {relation.title}</span>
+          <button type="button" aria-label={`移除关联 ${relation.title}`} disabled={pending} onClick={() => changeRelation(relation.target_type, relation.target_id, true)}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      ))}
+      <form className={styles.relationSearch} onSubmit={search}>
+        <select aria-label="关联类型" value={type} disabled={pending} onChange={event => {
+          setType(event.target.value as ReferenceTargetType);
+          setTargets(null);
+          setMessage("");
+        }}>
+          {Object.entries(targetLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        <input name="keyword" placeholder="搜索标题或仓库名" aria-label="搜索关联内容" maxLength={120} />
+        <button type="submit" disabled={pending} className="admin-button admin-button-secondary"><Search size={15} aria-hidden="true" />搜索</button>
+      </form>
+      {targets && (targets.length ? (
+        <ul className={styles.relationResults}>
+          {targets.map(target => {
+            const linked = relations.some(relation => relation.target_type === type && relation.target_id === target.id);
+            return <li key={target.id} className={styles.relation}>
+              <span>{target.title}</span>
+              <button type="button" disabled={pending || linked} onClick={() => changeRelation(type, target.id, false)}>
+                {linked ? "已关联" : <><Plus size={15} aria-hidden="true" />关联</>}
+              </button>
+            </li>;
+          })}
+        </ul>
+      ) : <p>没有匹配的内容</p>)}
+      {message && <p role="alert" className={styles.error}>{message}</p>}
+    </section>
   );
 }
 
-const RELATION_LABEL: Record<ReferenceTargetType, string> = {
-  post: "文章",
-  life_event: "生活节点",
-  work: "作品",
-  github_repository: "GitHub",
-};
+export default function ReferenceCollectionEditor({ details, categories, tagOptions, topics }: {
+  details: Details;
+  categories: string[];
+  tagOptions: string[];
+  topics: Topic[];
+}) {
+  const { item, tags, topicIds, relations } = details;
+  const router = useRouter();
+  const [message, setMessage] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const edit: ReferenceEdit = {};
+    for (const field of ["category", "tags", "note", "recommendation"] as const) {
+      const value = String(form.get(field) ?? "");
+      if (value !== (field === "tags" ? tags : item[field])) edit[field] = value;
+    }
+    const visibility = form.get("visibility");
+    if (visibility !== item.visibility && (visibility === "private" || visibility === "public")) edit.visibility = visibility;
+    const nextIds = form.getAll("topic").map(Number);
+    if (nextIds.length !== topicIds.length || nextIds.some(id => !topicIds.includes(id))) edit.topicIds = nextIds;
+    if (!Object.keys(edit).length) {
+      setMessage("收藏信息已保存");
+      return;
+    }
+    setMessage("");
+    startTransition(async () => {
+      try {
+        const result = await editReferenceAction(item.id, edit);
+        if (result.ok) {
+          setMessage("已保存");
+          router.refresh();
+        } else setMessage(result.error);
+      } catch {
+        setMessage("保存失败，请重试");
+      }
+    });
+  }
+
+  return (
+    <>
+      <form className={styles.editor} onSubmit={save} onChange={() => setMessage("")}>
+        <div className={styles.editorGrid}>
+          <label>分类
+            <select name="category" defaultValue={item.category}>
+              <option value="">未分类</option>
+              {categories.map(category => <option key={category} value={category}>{category}</option>)}
+            </select>
+          </label>
+          <label>标签
+            <input name="tags" defaultValue={tags} maxLength={1000} placeholder="逗号分隔" list="reference-tag-options" />
+          </label>
+          <datalist id="reference-tag-options">
+            {tagOptions.map(tag => <option key={tag} value={tag} />)}
+          </datalist>
+        </div>
+        <fieldset className={styles.topics}>
+          <legend>主题</legend>
+          {topics.length ? topics.map(topic => (
+            <label key={topic.id}><input type="checkbox" name="topic" value={topic.id} defaultChecked={topicIds.includes(topic.id)} />{topic.name}</label>
+          )) : <Link href="/admin/topics">创建主题</Link>}
+        </fieldset>
+        <label>私人备注
+          <textarea name="note" defaultValue={item.note} rows={3} maxLength={2000} placeholder="记录收藏原因、想法或用途" />
+        </label>
+        <label>推荐语
+          <textarea name="recommendation" defaultValue={item.recommendation} rows={2} maxLength={600} placeholder="公开收藏时向读者推荐这篇文章" />
+        </label>
+        <div className={styles.save}>
+          <label>可见性
+            <select name="visibility" defaultValue={item.visibility}>
+              <option value="private">私密</option>
+              <option value="public">公开</option>
+            </select>
+          </label>
+          {message && <span role="status">{message}</span>}
+          <button type="submit" disabled={pending} className="admin-button admin-button-primary">{pending ? "保存中…" : "保存修改"}</button>
+        </div>
+      </form>
+      <ReferenceRelations id={item.id} relations={relations} linkedTitles={item.linked_post_titles} />
+    </>
+  );
+}

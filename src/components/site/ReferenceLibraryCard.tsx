@@ -11,7 +11,7 @@ export function ReferenceLibraryCard({ reference }: { reference: ReferenceLibrar
     }
   })();
   const date = formatArticleReferenceDate(reference.published_at);
-  const description = reference.description || reference.summary;
+  const description = reference.recommendation || reference.description || reference.summary;
   const tags = parsePostTags(reference.tags);
 
   return (

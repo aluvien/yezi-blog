@@ -1,0 +1,90 @@
+.workspace,
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.panel {
+  padding: clamp(14px, 3vw, 24px);
+  font-size: 14px;
+}
+.panel h2 {
+  font-weight: 600;
+  font-size: 18px;
+}
+.panel summary,
+.action {
+  color: var(--admin-action);
+  cursor: pointer;
+  width: fit-content;
+}
+.pills,
+.controls,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pills a {
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--admin-line);
+  overflow-wrap: anywhere;
+}
+.pills [aria-current],
+.pills a:hover {
+  background: var(--admin-accent-soft);
+  color: var(--admin-action);
+}
+.panel small,
+.row time {
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+.controls {
+  margin-top: 12px;
+}
+.controls input:not([type="checkbox"]),
+.controls select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px;
+  border: 1px solid var(--admin-line);
+  border-radius: 9px;
+  background: var(--admin-card-bg);
+  font-size: 14px;
+}
+.controls input[type="search"] {
+  flex: 1 0 180px;
+}
+.controls input[type="number"] {
+  width: 70px;
+}
+.row {
+  padding: 13px 0;
+  border-top: 1px solid var(--admin-line);
+  flex-wrap: nowrap;
+}
+.row a {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row small:first-of-type {
+  width: 46px;
+}
+.row a:hover {
+  color: var(--admin-action);
+}
+@media (max-width: 600px) {
+  .row time {
+    display: none;
+  }
+  .controls input[type="search"] {
+    flex-basis: 145px;
+  }
+}

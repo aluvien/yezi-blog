@@ -171,6 +171,7 @@ export function publicReference(reference: ReferenceLibraryItem) {
     cover_url: reference.cover ? articleReferenceCoverSrc(reference.cover, reference.url) : null,
     description: reference.description,
     summary: reference.summary,
+    recommendation: reference.recommendation,
     key_points: parseReferenceKeyPoints(reference.key_points),
     category: reference.category,
     tags: parsePostTags(reference.tags),

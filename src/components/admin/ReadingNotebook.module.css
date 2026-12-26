@@ -1,0 +1,28 @@
+.toolbar,
+.composer {
+  color: light-dark(#44403c, #e7e5e4);
+  background: light-dark(#fafaf9, #292524);
+  border: 1px solid light-dark(#e7e5e4, #44403c);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.toolbar {
+  position: sticky;
+  top: calc(var(--admin-topbar-height, 60px) + 0.5rem);
+  z-index: 2;
+  margin-top: 1rem;
+}
+.composer {
+  position: fixed;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  right: 1rem;
+  width: min(25rem, calc(100vw - 2rem));
+  z-index: 10;
+  box-shadow: 0 6px 24px #0002;
+}
+.reader::highlight(reader-notes) {
+  background: #facc1560;
+  text-decoration: underline #ca8a04;
+}

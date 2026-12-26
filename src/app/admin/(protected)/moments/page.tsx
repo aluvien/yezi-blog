@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getContentMetricsBulk, lifeEventNodeMapByMoment, listMoments, parseMomentImages } from "@/lib/db";
+import { getContentMetricsBulk, lifeEventNodeMapByMoment, parseMomentImages, db, type Moment } from "@/lib/db";
 import { deleteMomentAction } from "@/lib/actions/moments";
 import { formatDate } from "@/lib/format";
 import DeleteButton from "@/components/admin/DeleteButton";
@@ -7,8 +7,14 @@ import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 export const dynamic = "force-dynamic";
 
-export default function AdminMomentsPage() {
-  const moments = listMoments();
+export default async function AdminMomentsPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
+  const { page: rawPage, q: rawQuery } = await searchParams;
+  const q = (rawQuery || "").trim().slice(0, 200);
+  const term = `%${q.replace(/[!%_]/g, "!$&")}%`;
+  const page = Math.min(10000, Math.max(1, Number.parseInt(rawPage || "1", 10) || 1));
+  const total = (db.prepare("SELECT COUNT(*) AS count FROM moments WHERE content LIKE ? ESCAPE '!'").get(term) as { count: number }).count;
+  const moments = db.prepare("SELECT * FROM moments WHERE content LIKE ? ESCAPE '!' ORDER BY created_at DESC, id DESC LIMIT 30 OFFSET ?").all(term, (page - 1) * 30) as Moment[];
+  const pageUrl = (n: number) => `/admin/moments?${new URLSearchParams({ page: String(n), q })}`;
   const metrics = getContentMetricsBulk("moment", moments.map((moment) => moment.id));
   // 一次批量查出「源絮语 → 生活节点」映射，避免每行单独查询（N+1）。
   const nodeMap = lifeEventNodeMapByMoment();
@@ -17,7 +23,7 @@ export default function AdminMomentsPage() {
     <div className="admin-page flex flex-col gap-4">
       <AdminPageHeader
         eyebrow="MOMENTS"
-        title={`絮语（${moments.length}）`}
+        title={`絮语（${total}）`}
         description="浏览数在访客实际看到絮语时统计，同一访客对同一条内容 30 天内只计一次；总浏览数也会汇总到仪表盘。"
         actions={(
           <Link
@@ -28,6 +34,7 @@ export default function AdminMomentsPage() {
           </Link>
         )}
       />
+      <form className="flex gap-2"><input name="q" defaultValue={q} placeholder="搜索絮语" className="rounded-lg border px-3 py-2" /><button className="admin-button">搜索</button></form>
       {moments.length === 0 && <p className="admin-card admin-empty-state">还没有絮语</p>}
       <ul className="flex flex-col gap-2">
         {moments.map((moment) => {
@@ -46,7 +53,7 @@ export default function AdminMomentsPage() {
                 <div className="mt-2 flex gap-2 overflow-x-auto">
                   {images.map((src, index) => (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img key={`${src}-${index}`} src={src} alt="" className="h-16 w-16 shrink-0 rounded-lg border border-neutral-200 object-cover" />
+                    <img loading="lazy" key={`${src}-${index}`} src={src} alt="" className="h-16 w-16 shrink-0 rounded-lg border border-neutral-200 object-cover" />
                   ))}
                 </div>
               )}
@@ -71,6 +78,7 @@ export default function AdminMomentsPage() {
           );
         })}
       </ul>
+      <nav className="flex gap-4" aria-label="絮语分页">{page > 1 && <Link href={pageUrl(page - 1)}>上一页</Link>}<span>第 {page} 页</span>{page * 30 < total && <Link href={pageUrl(page + 1)}>下一页</Link>}</nav>
     </div>
   );
 }

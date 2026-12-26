@@ -7,7 +7,7 @@ const TABS = [
   { href: "/admin/life/milestones", label: "生活节点", match: ["/admin/life/milestones"] },
   { href: "/admin/works", label: "作品", match: ["/admin/works"] },
   { href: "/admin/life/github", label: "GitHub", match: ["/admin/life/github"] },
-  { href: "/admin/references", label: "收藏引用", match: ["/admin/references"] },
+  { href: "/admin/references", label: "收藏文章", match: ["/admin/references"] },
 ];
 
 function isActive(pathname: string, prefixes: string[]): boolean {

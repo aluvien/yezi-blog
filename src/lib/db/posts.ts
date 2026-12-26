@@ -1,3 +1,4 @@
+import { moveToTrash } from "./content-trash";
 // 文章 DAO。依赖 core（db/now）+ types + 纯工具模块。
 import { db, now } from "./core";
 import { notifyHomeEdit } from "../home-font-refresh";
@@ -306,6 +307,7 @@ export function updatePost(
 
 export function deletePost(id: number): void {
   const transaction = db.transaction(() => {
+    moveToTrash("post", id);
     db.prepare("UPDATE attachments SET post_id = NULL WHERE post_id = ?").run(id);
     db.prepare("DELETE FROM comments WHERE target_type = 'post' AND target_id = ?").run(id);
     db.prepare("DELETE FROM content_interactions WHERE target_type = 'post' AND target_id = ?").run(id);

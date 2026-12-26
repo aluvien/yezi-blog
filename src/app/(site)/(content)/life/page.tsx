@@ -1,3 +1,5 @@
+import { publicTopics } from "@/lib/db/topics";
+import { LifeTopics, TopicResults } from "@/components/site/LifeTopics";
 import { getCachedSiteSettings } from "@/lib/server-data";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -29,7 +31,7 @@ export const metadata: Metadata = {
   alternates: { canonical: PUBLIC_ROUTES.life },
 };
 
-type SearchParams = { type?: string | string[]; page?: string | string[]; limit?: string | string[] };
+type SearchParams = { topic?: string | string[]; type?: string | string[]; page?: string | string[]; limit?: string | string[] };
 
 function firstParam(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value ?? "").trim();
@@ -150,6 +152,13 @@ export default async function LifePage({ searchParams }: { searchParams: Promise
   const feedParams = { page: firstParam(params.page) || undefined, limit: firstParam(params.limit) || undefined };
 
   const classic = getCachedSiteSettings().layout_theme === "classic";
+  const topics = publicTopics();
+  const slug = firstParam(params.topic);
+  if (slug && topics.some(t=>t.slug===slug)) {
+    const page=Math.max(1,Math.min(10000,Math.trunc(Number(feedParams.page))||1));
+    return <TopicResults topics={topics} slug={slug} filter={firstParam(params.type)} page={page} classic={classic} />;
+  }
+  const filterBar = <LifeTopics topics={topics} type={type} />;
   const counts = getLifeCounts();
 
   let body: React.ReactNode;
@@ -196,7 +205,7 @@ export default async function LifePage({ searchParams }: { searchParams: Promise
   }
 
   if (classic) {
-    return <ClassicLifePage active={type} counts={counts} items={classicItems} page={classicPage} total={classicTotal} limit={classicLimit} />;
+    return <ClassicLifePage filterBar={filterBar} active={type} counts={counts} items={classicItems} page={classicPage} total={classicTotal} limit={classicLimit} />;
   }
 
   const header = <PageHeader eyebrow="LIFE" title="小记" description="生活节点、作品、代码与收藏的资料，汇成一条可以回看的时间流。" trailing={trailing} />;
@@ -205,6 +214,7 @@ export default async function LifePage({ searchParams }: { searchParams: Promise
     <div className="mx-auto max-w-[860px] py-8 md:py-12">
       {header}
       <div className="mt-8"><LifeTabs active={type} counts={counts} /></div>
+      {filterBar}
       <div className="mt-8">{body}</div>
       {pager}
     </div>

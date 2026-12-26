@@ -50,6 +50,10 @@ export interface ArticleReferenceWithPost extends ArticleReference {
 
 /** 可独立保存、可选关联本地文章的站外引用。 */
 export interface ReferenceLibraryItem {
+  visibility: "private" | "public";
+  recommendation: string;
+  parse_status: "pending" | "ready" | "failed";
+  parse_error: string;
   id: number;
   url: string;
   canonical_url: string;

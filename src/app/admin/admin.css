@@ -689,6 +689,7 @@ html[data-theme="dark"] .admin-workspace .admin-nav-count {
   gap:8px;
 }
 
+.admin-library-tools .admin-button,
 .admin-dashboard .admin-button,
 .admin-posts .admin-button,
 .admin-editor-actions .admin-button {

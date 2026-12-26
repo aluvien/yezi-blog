@@ -381,7 +381,7 @@ export function ArticleReferenceDialog({ onClose, showCategory = false, category
           </section>
         )}
 
-        <p className="mt-3 text-xs leading-5 text-neutral-400">{tab === "site" ? "本站引用只插入文章链接与摘要提示，不创建外部引用卡片或阅读归档。" : showCategory ? "收藏库只公开展示标题、来源、封面和摘要；阅读快照仅后台可读。" : "公开引用卡片只保存标题、来源、封面和摘要；勾选后会在本地保存阅读快照，正文不会对访客公开，AI 摘要也会优先使用该快照。"}</p>
+        <p className="mt-3 text-xs leading-5 text-neutral-400">{tab === "site" ? "本站引用只插入文章链接与摘要提示，不创建外部引用卡片或阅读归档。" : showCategory ? "新收藏默认私密，可在收藏详情中公开推荐。阅读快照仅后台可读。" : "公开引用卡片只保存标题、来源、封面和摘要；勾选后会在本地保存阅读快照，正文不会对访客公开，AI 摘要也会优先使用该快照。"}</p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={() => onClose(null)} className="rounded-lg border border-neutral-300 px-3.5 py-2 text-sm text-neutral-600 hover:bg-neutral-50">取消</button>
           {tab === "web" && snapshot && !summarizing && !snapshot.summary && <button type="button" onClick={() => void generateSummary(snapshot)} className="rounded-lg border border-accent/40 px-3.5 py-2 text-sm text-accent hover:bg-accent/5">生成 AI 摘要</button>}

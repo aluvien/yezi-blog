@@ -10,12 +10,12 @@ export function GET(request: Request) {
   const { page, limit } = parsePagination(params);
   const keyword = parseCollectionFilter(params, "q", 120);
   const category = parseCollectionFilter(params, "category");
-  const filters = { keyword: keyword || undefined, category: category || undefined };
+  const filters = { visibility: "public", keyword: keyword || undefined, category: category || undefined };
   const references = listReferenceLibrary({ ...filters, limit, offset: (page - 1) * limit });
   return apiJson({
     data: references.map(publicReference),
     meta: paginationMeta(page, limit, countReferenceLibrary(filters)),
-  }, 200, { cache: "short" });
+  }, 200);
 }
 
 export function OPTIONS() {

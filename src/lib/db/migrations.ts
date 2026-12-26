@@ -1,3 +1,4 @@
+import { addKnowledgeLibrary } from "./knowledge-schema";
 import type Database from "better-sqlite3";
 import { hashIp } from "@/lib/ip-hash";
 import { parsePostTags } from "@/lib/post-tags";
@@ -431,6 +432,7 @@ const MIGRATIONS: readonly Migration[] = [
       ensureColumn(db, "moments", "music_placement", "TEXT");
     },
   },
+  { version: 22, name: "private-library-and-topics", up: addKnowledgeLibrary },
 ];
 
 export const LATEST_DB_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;
