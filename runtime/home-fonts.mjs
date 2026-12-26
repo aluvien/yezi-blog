@@ -12,7 +12,9 @@ if (job.version !== 2 || !Array.isArray(job.faces) || !Array.isArray(job.protect
 }
 const facePattern = /^(lxgw-wenkai-lite|noto-serif-sc-(400|600))$/;
 const keyPattern = /^[a-f0-9]{24}$/;
-const markerName = ".yezi-font-v4";
+// Each page owns its retention window, even when both use the same source face.
+if (job.profile !== undefined && !["home", "life"].includes(job.profile)) throw new Error("Invalid font profile");
+const markerName = job.profile === "life" ? ".yezi-life-font-v1" : ".yezi-font-v4";
 const root = path.resolve(parent);
 fs.mkdirSync(root, { recursive: true, mode: 0o700 });
 

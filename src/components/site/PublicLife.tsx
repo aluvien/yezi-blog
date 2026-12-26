@@ -1,5 +1,8 @@
 import PublicLifeView, { type PublicLifeItem } from "./PublicLifeView";
 import { publicTopics } from "@/lib/db/topics";
+import { lifeFonts } from "@/lib/life-fonts";
+import { getCachedSiteSettings } from "@/lib/server-data";
+import { PageFonts } from "./PageFonts";
 import { queryPublicLife } from "@/lib/knowledge/queries";
 import { PUBLIC_ROUTES } from "@/lib/site-navigation";
 import type { KnowledgeItem } from "@/lib/knowledge/types";
@@ -99,20 +102,23 @@ export default function PublicLife({
     }
     details = <ClassicLifeDetailList items={feed} />;
   }
+  const content = { topics: publicTopics(), featured: featured.map(present), items: items.map(present) };
+  const fonts = !topic && !query && type === "all" && page === 1 ? lifeFonts(getCachedSiteSettings(), content) : null;
   return (
-    <PublicLifeView
-      owner={owner}
-      topics={publicTopics()}
-      featured={featured.map(present)}
-      items={items.map(present)}
-      topic={topic}
-      query={query}
-      type={type}
-      page={page}
-      limit={limit}
-      total={total}
-      counts={countsByTab}
-      details={details}
-    />
+    <>
+      {fonts && <PageFonts {...fonts} />}
+      <PublicLifeView
+        {...content}
+        owner={owner}
+        topic={topic}
+        query={query}
+        type={type}
+        page={page}
+        limit={limit}
+        total={total}
+        counts={countsByTab}
+        details={details}
+      />
+    </>
   );
 }

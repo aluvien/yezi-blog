@@ -157,7 +157,11 @@ export function ClassicShell({ children, siteName, footerText, sidebarIntroHtml 
       <div className="divider" aria-hidden="true" />
 
       <main id="content" className="content" tabIndex={-1}>
-        <div className="content__inner" data-home-pending={pendingHome || undefined}>
+        {/* Apply first-paint typography before the body effect runs on hydration. */}
+        <div
+          className={routeClass === "memo-page" || routeClass === "home" ? `content__inner ${routeClass}` : "content__inner"}
+          data-home-pending={pendingHome || undefined}
+        >
           {pendingHome && <SiteRouteLoading />}
           {children}
           <footer className="site-footer"><span>© {year} {siteName}</span><span>{footerText || ""}</span></footer>

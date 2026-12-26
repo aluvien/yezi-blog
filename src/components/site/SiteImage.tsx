@@ -116,9 +116,11 @@ export function HomeHeroImage({ src, alt }: { src: string; alt: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={optimized?.src ?? src}
-      srcSet={optimized?.srcSet}
+      // Keep candidate selection ahead of src during in-place image updates.
+      // Otherwise Safari can start the fallback request before applying sizes.
       sizes={optimized?.sizes}
+      srcSet={optimized?.srcSet}
+      src={optimized?.src ?? src}
       alt={alt}
       loading="eager"
       fetchPriority="high"

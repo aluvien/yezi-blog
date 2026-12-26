@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 
-test("public small notes show only the published version and support shared filters", async ({ page, request }) => {
+test("public small notes show only the published version and support shared filters", async ({ page, request, browser }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   // The test server owns an isolated database under the Playwright temporary root.
   await page.goto("/life");
@@ -51,6 +51,20 @@ test("public small notes show only the published version and support shared filt
     }
     await page.goto("/life");
     await expect(page.getByRole("heading", { name: "精选", exact: true })).toBeVisible();
+    // The timeline must already have its final title styles before hydration.
+    const heading = ".classic-life-timeline__content > h3";
+    await expect(page.locator(heading).first()).toHaveCSS("font-weight", "600");
+    const plain = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+    try {
+      await plain.goto(page.url());
+      const first = plain.locator(heading).first();
+      await expect(first).toBeVisible();
+      await expect(first).toHaveCSS("font-weight", "600");
+      await expect(first).toHaveCSS("font-family", /Noto Serif SC/);
+      await expect(plain.getByText(secret)).toHaveCount(0);
+    } finally {
+      await plain.close();
+    }
     const featuredTitles = await page
       .locator("section")
       .filter({ has: page.getByRole("heading", { name: "精选", exact: true }) })

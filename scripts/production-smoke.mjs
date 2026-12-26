@@ -149,18 +149,33 @@ try {
 
   // A new installation starts with generic fonts. Verify the relocated package
   // can generate and serve its own home fonts without a source tree or Python.
-  let homeFont;
-  for (let attempt = 0; attempt < 40 && !homeFont; attempt++) {
-    const body = await (await fetch(baseUrl + "/")).text();
-    homeFont = body.match(/\/fonts\/home\/[a-f0-9]{24}\/noto-serif-sc-400\.woff2/)?.[0];
-    if (!homeFont) await wait(100);
+  const preloads = (html) => html.split("</head>")[0].match(/<link [^>]+>/g)?.filter(
+    (tag) => tag.includes('rel="preload"') && tag.includes('as="font"') && tag.includes('href="/fonts/home/'),
+  ) || [];
+  for (const [route, expected] of [["/", 1], ["/life", 3]]) {
+    let html;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      html = await (await fetch(baseUrl + route)).text();
+      if (preloads(html).length === expected) break;
+      await wait(100);
+    }
+    const tags = preloads(html);
+    if (tags.length !== expected) throw new Error(`${route} 首屏字体预载异常 ${tags.length}\n${output.join("")}`);
+    if (route === "/life" && !html.includes('class="content__inner memo-page"')) {
+      throw new Error("小记首份 HTML 缺少时间线样式");
+    }
+    for (const tag of tags) {
+      const href = tag.match(/href="([^"]+)"/)[1];
+      if (!/crossorigin=/i.test(tag) || !html.includes(`url("${href}")`)) throw new Error(`无效的字体预载 ${href}`);
+      const response = await fetch(baseUrl + href);
+      checkCache(response);
+      if (!response.ok || Buffer.from(await response.arrayBuffer()).toString("ascii", 0, 4) !== "wOF2") {
+        throw new Error(`字体文件不可用 ${href}`);
+      }
+    }
   }
-  if (!homeFont) throw new Error(`首页字体生成失败\n${output.join("")}`);
-  const homeResponse = await fetch(baseUrl + homeFont);
-  checkCache(homeResponse);
-  if (!homeResponse.ok || Buffer.from(await homeResponse.arrayBuffer()).toString("ascii", 0, 4) !== "wOF2") {
-    throw new Error("首页字体文件不可用");
-  }
+  const filtered = await (await fetch(baseUrl + "/life?q=filter")).text();
+  if (preloads(filtered).length) throw new Error("搜索页不应生成动态字体包");
 
   // Public HTTPS terminates at Nginx while Node speaks HTTP. Test the same
   // forwarded scheme that previously turned /image into an HTTPS loopback proxy.
