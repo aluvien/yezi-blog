@@ -7,7 +7,7 @@ import styles from "./Reader.module.css";
 export default async function ReaderExcerpts({ query = "", page = 1 }: { query?: string; page?: number }) {
   await requireAdmin();
   const result = listExcerpts(query, page);
-  const href = (p: number) => `/life?view=mine&tab=excerpts${query ? `&q=${encodeURIComponent(query)}` : ""}&page=${p}`;
+  const href = (p: number) => `/admin/knowledge?tab=excerpts${query ? `&q=${encodeURIComponent(query)}` : ""}&page=${p}`;
   return (
     <section aria-label="划线与批注">
       <h2>摘录</h2>

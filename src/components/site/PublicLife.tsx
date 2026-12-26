@@ -1,5 +1,6 @@
 import PublicLifeView, { type PublicLifeItem } from "./PublicLifeView";
 import { publicTopics } from "@/lib/db/topics";
+import { normalizeLifeTab } from "@/lib/life";
 import { lifeFonts } from "@/lib/life-fonts";
 import { getCachedSiteSettings } from "@/lib/server-data";
 import { queryPublicLife } from "@/lib/knowledge/queries";
@@ -17,9 +18,6 @@ import { ClassicReferenceList } from "./ClassicReferenceList";
 
 const types: Record<string, string> = {
   references: "reference",
-  notes: "note",
-  posts: "post",
-  moments: "moment",
   github: "github_repository",
   works: "work",
   milestones: "life_event",
@@ -43,18 +41,14 @@ function present(item: KnowledgeItem): PublicLifeItem {
     source: item.source,
   };
 }
-export default function PublicLife({
-  params,
-  owner,
-}: {
-  params: Record<string, string | string[] | undefined>;
-  owner: boolean;
-}) {
+export default function PublicLife({ params }: { params: Record<string, string | string[] | undefined> }) {
   const topic = first(params.topic).slice(0, 120);
   const query = first(params.q).slice(0, 120);
   const requestedType = first(params.type);
-  const type = Object.hasOwn(types, requestedType) ? requestedType : "all";
-  const page = Math.max(1, Math.min(10000, Math.trunc(Number(first(params.page))) || 1));
+  const type = normalizeLifeTab(requestedType);
+  const page = requestedType && requestedType !== type
+    ? 1
+    : Math.max(1, Math.min(10000, Math.trunc(Number(first(params.page))) || 1));
   const limit = 12;
   const { items, featured, counts, total } = queryPublicLife({ type: types[type], q: query, topic, page, limit });
   const countsByTab: Record<string, number> = { all: Object.values(counts).reduce((sum, count) => sum + count, 0) };
@@ -63,10 +57,10 @@ export default function PublicLife({
   // reference descriptions remain available after selecting a category.
   let details: React.ReactNode;
   const ids = items.map((item) => item.id);
-  if (type === "references") {
+  if (ids.length && type === "references") {
     const records = getReferencesByIds(ids);
     details = <ClassicReferenceList references={ids.flatMap((id) => (records.get(id) ? [records.get(id)!] : []))} />;
-  } else if (type === "milestones" || type === "works" || type === "github") {
+  } else if (ids.length && (type === "milestones" || type === "works" || type === "github")) {
     const records =
       type === "milestones"
         ? getLifeEventsByIds(ids)
@@ -112,7 +106,6 @@ export default function PublicLife({
       {fonts?.css && <style>{fonts.css}</style>}
       <PublicLifeView
         {...content}
-        owner={owner}
         topic={topic}
         query={query}
         type={type}

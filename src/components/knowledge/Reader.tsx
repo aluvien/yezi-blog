@@ -47,7 +47,7 @@ export default async function Reader({
             原文 ↗
           </a>
           <Link href={`/admin/posts/new?referenceId=${reference.id}`}>据此写作</Link>
-          <Link href={returnHref?.startsWith("/life?view=mine") ? returnHref : "/life?view=mine"}>返回知识库</Link>
+          <Link href={returnHref?.startsWith("/admin/knowledge?") ? returnHref : "/admin/knowledge"}>返回知识库</Link>
         </nav>
       </header>
       <ReaderDetails

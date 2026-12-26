@@ -8,7 +8,7 @@ import styles from "./topics.module.css";
 function editLink({ type, id, url }: TopicItem) {
   switch (type) {
     case "note":
-      return "/life?view=mine&item=" + encodeURIComponent(url);
+      return "/admin/knowledge?item=" + encodeURIComponent(url);
     case "reference":
       return "/admin/references?id=" + id;
     case "post":

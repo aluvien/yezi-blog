@@ -61,7 +61,7 @@ test("published image set is transactionally replaced even when the draft change
 });
 test("public rendering strips unsafe tags and private destinations", () => {
   const html = renderNote(
-    '[文字](/life?view=mine&item=abc) <script>alert(1)</script><img src="/admin" onerror="alert(2)">',
+    '[文字](/life?view=mine&item=abc) [关联资料](/admin/knowledge?item=xyz) <script>alert(1)</script><img src="/admin" onerror="alert(2)">',
   );
   assert.doesNotMatch(html, /mine|alert|onerror|admin/);
 });

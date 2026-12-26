@@ -13,7 +13,7 @@ export async function searchKnowledgeAction(query: string) {
   return items.map((item) => {
     const href =
       item.type === "note"
-        ? `/life?view=mine&item=${encodeURIComponent(item.uuid)}`
+        ? `/admin/knowledge?item=${encodeURIComponent(item.uuid)}`
         : item.type === "post"
           ? `/admin/posts/${item.id}/edit`
           : item.type === "moment"
@@ -105,7 +105,7 @@ export async function updateKnowledgeBatchAction(
         ).run(value, value, row.id);
       } else throw new Error("不支持此操作。");
     }).immediate();
-    for (const path of ["/life", "/admin/library", "/admin/life/display", "/admin/references", "/admin/topics"])
+    for (const path of ["/admin/knowledge", "/life", "/admin/library", "/admin/life/display", "/admin/references", "/admin/topics"])
       revalidatePath(path);
     return { ok: true };
   } catch (error) {

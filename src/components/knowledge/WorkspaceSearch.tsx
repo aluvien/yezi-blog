@@ -110,7 +110,7 @@ export default function WorkspaceSearch({
             aria-selected={selected === index}
             id={"workspace-result-" + index}
             className={styles.entry}
-            href={"/life?view=mine&item=" + item.uuid}
+            href={"/admin/knowledge?item=" + item.uuid}
             onClick={(event) => {
               event.preventDefault();
               onOpen(item.uuid);

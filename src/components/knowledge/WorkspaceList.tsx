@@ -134,12 +134,12 @@ export default function WorkspaceList({
     const restore = position.current;
     if (selectedId) {
       if (!creating) panel.current?.focus({ preventScroll: true });
-      if (window.matchMedia("(max-width: 950px)").matches && window.scrollY > 0) {
-        window.scrollTo({ top: 0, behavior: "instant" });
+      if (window.matchMedia("(max-width: 950px)").matches) {
+        document.querySelector(".admin-workspace-scroll")?.scrollTo({ top: 0, behavior: "instant" });
       }
     } else if (restore) {
       document.getElementById("knowledge-" + restore.uuid)?.focus({ preventScroll: true });
-      window.scrollTo({ top: restore.y, behavior: "instant" });
+      document.querySelector(".admin-workspace-scroll")?.scrollTo({ top: restore.y, behavior: "instant" });
       position.current = null;
     }
   }, [selectedId, creating]);
@@ -224,8 +224,9 @@ export default function WorkspaceList({
                   scroll={false}
                   href={workspaceUrl(filters, { item: item.uuid })}
                   aria-current={selectedId === item.uuid ? "true" : undefined}
-                  onClick={() => {
-                    if (!selectedId) position.current = { uuid: item.uuid, y: window.scrollY };
+                  onClick={(event) => {
+                    const scroll = event.currentTarget.closest(".admin-workspace-scroll");
+                    if (!selectedId && scroll) position.current = { uuid: item.uuid, y: scroll.scrollTop };
                     setStatus(undefined);
                   }}
                 >
@@ -257,7 +258,7 @@ export default function WorkspaceList({
                       : "这里还没有资料。"}
                 </p>
                 {filters.tab !== "all" && (
-                  <Link prefetch={false} className={styles.button} href="/life?view=mine&tab=all">
+                  <Link prefetch={false} className={styles.button} href="/admin/knowledge?tab=all">
                     查看全部资料
                   </Link>
                 )}

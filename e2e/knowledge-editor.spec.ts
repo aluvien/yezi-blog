@@ -25,7 +25,7 @@ test("a private note can be edited, published as a snapshot, restored, withdrawn
   const saved = editor.getByRole("status").filter({ hasText: "已保存" });
   let id = 0;
   try {
-    await page.goto("/life?view=mine");
+    await page.goto("/admin/knowledge");
     await page.getByRole("button", { name: "写笔记", exact: true }).click();
     await editor.getByLabel("笔记标题").fill(title);
     await editor.getByLabel("笔记标签").fill("测试，阅读");

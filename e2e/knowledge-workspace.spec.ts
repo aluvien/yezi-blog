@@ -35,10 +35,17 @@ test("quick notes, connections, private search and mobile workspace", async ({ p
       await page.setViewportSize({ width, height: 844 });
       for (const [name, route] of [
         ["life", "/life"],
-        ["mine", "/life?view=mine"],
-        ["edit", "/life?view=mine&item=" + uid()],
+        ["mine", "/admin/knowledge"],
+        ["edit", "/admin/knowledge?item=" + uid()],
       ]) {
         await page.goto(route);
+        if (name === "life") {
+          await expect(page.getByText(/公开浏览|我的知识库/)).toHaveCount(0);
+          await expect(page.locator('a[href*="view=mine"], a[href^="/admin/knowledge"], [data-workspace]')).toHaveCount(0);
+        } else {
+          await expect(page.locator("#admin-content [data-workspace]")).toBeVisible();
+          await expect(page.getByRole("navigation", { name: "浏览模式" })).toHaveCount(0);
+        }
         if (name === "edit") await expect(page.getByLabel("笔记标题")).toHaveValue(seed[0]);
         await page.evaluate(() => document.fonts.ready);
         if (name === "edit" && width === 1366) {
@@ -51,7 +58,14 @@ test("quick notes, connections, private search and mobile workspace", async ({ p
         ).toBeLessThanOrEqual(1);
       }
     }
-    await page.goto("/life?view=mine");
+    await page.goto("/life?view=mine&tab=all&item=" + uid());
+    await expect(page).toHaveURL(/\/admin\/knowledge\?/);
+    expect(new URL(page.url()).searchParams.get("tab")).toBe("all");
+    await expect(page.getByLabel("笔记标题")).toHaveValue(seed[0]);
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "打开后台菜单" }).click();
+    await page.getByRole("navigation", { name: "后台导航" }).getByRole("link", { name: "我的知识库" }).click();
+    await expect(page).toHaveURL(/\/admin\/knowledge$/);
     await page.getByRole("button", { name: "快速记录" }).click();
     await page.getByLabel("随手记下想法").fill(title + "\n把收藏和思考放在一起");
     await page.getByRole("button", { name: "保存记录" }).click();
@@ -63,6 +77,7 @@ test("quick notes, connections, private search and mobile workspace", async ({ p
     await section.getByRole("button", { name: "搜索", exact: true }).click();
     await section.getByRole("button", { name: seed[0] }).click();
     await section.getByRole("link", { name: seed[0] }).click();
+    await expect(page).toHaveURL(/\/admin\/knowledge\?item=/);
     await expect(section.getByRole("link", { name: title })).toBeVisible();
     expect(await (await request.get("/life")).text()).not.toContain(title);
     await page.goto("/admin/posts/new?note=" + uid());

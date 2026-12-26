@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import PublicLife from "@/components/site/PublicLife";
-import Workspace from "@/components/knowledge/Workspace";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,10 +13,18 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 }
 export default async function LifePage({ searchParams }: Props) {
   const params = await searchParams;
-  const owner = !!(await getSession());
+  // 兼容旧书签与笔记内链。私有工作区只在后台渲染。
   if (params.view === "mine") {
-    if (!owner) redirect("/admin/login?next=knowledge");
-    return <Workspace params={params} />;
+    const query = new URLSearchParams();
+    for (const key of ["item", "tab", "kind", "topic", "tag", "q", "page", "ref", "annotation", "new"]) {
+      const value = params[key];
+      if (typeof value === "string" && value) query.set(key, value);
+    }
+    if (!(await getSession())) {
+      query.set("next", "knowledge");
+      redirect(`/admin/login?${query}`);
+    }
+    redirect(query.size ? `/admin/knowledge?${query}` : "/admin/knowledge");
   }
-  return <PublicLife params={params} owner={owner} />;
+  return <PublicLife params={params} />;
 }

@@ -21,7 +21,7 @@ async function authorize() {
 }
 
 function refresh() {
-  for (const path of ["/life", "/admin", "/admin/topics", "/admin/references", "/references"]) {
+  for (const path of ["/admin/knowledge", "/life", "/admin", "/admin/topics", "/admin/references", "/references"]) {
     revalidatePath(path);
   }
 }

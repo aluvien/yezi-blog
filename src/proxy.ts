@@ -104,6 +104,11 @@ export function proxy(request: NextRequest) {
       return applySecurityHeaders(NextResponse.json({ error: "未登录" }, { status: 401 }), security);
     }
     const loginUrl = new URL("/admin/login", request.url);
+    if (pathname === "/admin/knowledge") {
+      loginUrl.searchParams.set("next", "knowledge");
+      const item = request.nextUrl.searchParams.get("item");
+      if (item && /^[a-f0-9-]{36}$/i.test(item)) loginUrl.searchParams.set("item", item);
+    }
     return applySecurityHeaders(NextResponse.redirect(loginUrl), security);
   }
 

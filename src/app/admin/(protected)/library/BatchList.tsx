@@ -96,7 +96,7 @@ export default function BatchList({
               />
             )}
             <span className="admin-knowledge-list-title">
-              <Link href={`/life?view=mine&item=${encodeURIComponent(item.uuid)}`}>{item.title || "无标题"}</Link>
+              <Link href={`/admin/knowledge?item=${encodeURIComponent(item.uuid)}`}>{item.title || "无标题"}</Link>
               <small>
                 {labels[item.type]} · {item.public ? "公开" : "私密"}
               </small>

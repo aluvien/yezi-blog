@@ -9,7 +9,7 @@ type AdminNavItem = { href: string; label: string; icon: LucideIcon; exact?: boo
 export const ADMIN_NAV: Array<{ group: string; items: AdminNavItem[] }> = [
   { group: "工作台", items: [{ href: "/admin", label: "后台概览", icon: LayoutDashboard, exact: true }] },
   { group: "知识库", items: [
-    { href: "/life?view=mine", label: "打开我的知识库", icon: BookOpen, exact: true },
+    { href: "/admin/knowledge", label: "我的知识库", icon: BookOpen, exact: true },
     { href: "/admin/library", label: "全部资料", icon: Layers3 },
     { href: "/admin/references", label: "收藏文章", icon: Bookmark, match: ["/admin/references", "/admin/capture"] },
     { href: "/admin/topics", label: "主题与标签", icon: Tags, match: ["/admin/topics", "/admin/organize"] },

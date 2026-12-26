@@ -40,7 +40,10 @@ export async function publishNote(uuid: string, version: number, publish: boolea
   const error = await blocked();
   if (error) return { ok: false, error };
   const result = setPublication(uuid, version, publish);
-  if (result.ok) revalidatePath("/life", "layout");
+  if (result.ok) {
+    revalidatePath("/life", "layout");
+    revalidatePath("/admin/knowledge");
+  }
   return result;
 }
 export async function deleteNote(uuid: string, version: number) {
@@ -49,6 +52,7 @@ export async function deleteNote(uuid: string, version: number) {
   if (done) {
     revalidatePath("/life", "layout");
     revalidatePath("/admin/trash");
+    revalidatePath("/admin/knowledge");
   }
   return done;
 }
@@ -69,6 +73,6 @@ export async function changeConnection(from: string, to: string, remove: boolean
       .run(from, to);
     if (!result.changes) return "已有关联或内容已被移除。";
   }
-  revalidatePath("/life");
+  revalidatePath("/admin/knowledge");
   return "";
 }

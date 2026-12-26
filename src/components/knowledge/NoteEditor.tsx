@@ -67,7 +67,8 @@ function setDocument(editor: Editor, note: NoteData) {
 
 function linkHref(value: string) {
   const text = value.trim();
-  if (/^\/life\?view=mine&item=[a-f0-9-]{36}$/.test(text)) return text;
+  const item = text.match(/^\/(?:life\?view=mine&|admin\/knowledge\?)item=([a-f0-9-]{36})$/);
+  if (item) return `/admin/knowledge?item=${item[1]}`;
   try {
     const url = new URL(text);
     if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) return url.href;
@@ -146,7 +147,7 @@ function LinkForm({ editor, close }: { editor: Editor; close: () => void }) {
         <ul className={styles.results}>
           {results.map((item) => (
             <li key={item.uuid}>
-              <button type="button" onClick={() => insert("/life?view=mine&item=" + item.uuid, item.title || "无标题")}>
+              <button type="button" onClick={() => insert("/admin/knowledge?item=" + item.uuid, item.title || "无标题")}>
                 {item.title || "无标题"}
               </button>
             </li>

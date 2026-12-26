@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { LIFE_TAB_LABELS, type LifeTab } from "@/lib/life";
+import PublicLifeSearch from "./PublicLifeSearch";
 import styles from "./PublicLifeView.module.css";
 
 export type PublicLifeItem = {
@@ -12,12 +14,11 @@ export type PublicLifeItem = {
 };
 export type PublicLifeTopic = { name: string; slug: string };
 export type PublicLifeViewProps = {
-  owner: boolean;
   topics: PublicLifeTopic[];
   featured: PublicLifeItem[];
   items: PublicLifeItem[];
   topic: string;
-  type: string;
+  type: LifeTab;
   query: string;
   page: number;
   total: number;
@@ -26,16 +27,7 @@ export type PublicLifeViewProps = {
   details?: React.ReactNode;
 };
 
-const labels: Record<string, string> = {
-  all: "全部",
-  references: "收藏引用",
-  notes: "笔记",
-  posts: "随笔",
-  moments: "絮语",
-  github: "GitHub",
-  works: "作品",
-  milestones: "生活节点",
-};
+const tabs: LifeTab[] = ["all", "references", "github", "works", "milestones"];
 const kind: Record<string, string> = {
   reference: "收藏引用",
   note: "笔记",
@@ -72,7 +64,6 @@ function ItemTitle({ item }: { item: PublicLifeItem }) {
 }
 
 export default function PublicLifeView({
-  owner,
   topics,
   featured,
   items,
@@ -89,19 +80,14 @@ export default function PublicLifeView({
   const filtered = Boolean(topic || query || type !== "all");
   return (
     <div className="classic-life-page">
-      <div className={`${styles.heading} page-header reader-exit-anchor`}>
-        <div>
-          <h1 className="page-title">小记</h1>
+      <div className="page-header page-header--with-search reader-exit-anchor">
+        <div className="page-heading">
+          <div className="page-title-row"><h1 className="page-title">小记</h1></div>
           <span className="page-subtitle">不曾虚度的光</span>
         </div>
-        {owner && (
-          <nav className={styles.mode} aria-label="小记视图">
-            <span aria-current="page">公开浏览</span>
-            <Link href="/life?view=mine">
-              我的知识库 <span aria-hidden="true">↗</span>
-            </Link>
-          </nav>
-        )}
+        <div className="page-actions">
+          <PublicLifeSearch key={href(topic, type, query)} query={query} topic={topic} type={type} />
+        </div>
       </div>
       <div className="intro prose classic-life-intro">
         <p>
@@ -124,20 +110,6 @@ export default function PublicLifeView({
           </ul>
         </section>
       )}
-      <form action="/life" className={styles.search} role="search" aria-label="搜索公开小记">
-        <label htmlFor="public-life-query">搜索小记</label>
-        <input
-          id="public-life-query"
-          name="q"
-          type="search"
-          defaultValue={query}
-          placeholder="搜索公开内容"
-          maxLength={120}
-        />
-        {topic && <input name="topic" type="hidden" value={topic} />}
-        {type !== "all" && <input name="type" type="hidden" value={type} />}
-        <button type="submit">搜索</button>
-      </form>
       {topics.length > 0 && (
         <nav className={styles.topics} aria-label="按主题筛选">
           <span>主题</span>
@@ -157,14 +129,14 @@ export default function PublicLifeView({
       )}
       <nav className={`life-tabs life-tabs--classic ${styles.types}`} aria-label="小记分类">
         <ul>
-          {Object.entries(labels).map(([key, label]) => (
+          {tabs.map((key) => (
             <li key={key}>
               <Link
                 href={href(topic, key, query)}
                 aria-current={type === key ? "page" : undefined}
                 className={type === key ? "is-active" : ""}
               >
-                {label}
+                {LIFE_TAB_LABELS[key]}
                 {counts && typeof counts[key] === "number" && <span className="life-tabs__count"> {counts[key]}</span>}
               </Link>
             </li>
@@ -173,7 +145,7 @@ export default function PublicLifeView({
       </nav>
       {filtered && (
         <div className={styles.resultHeader}>
-          <span>共 {total} 条结果</span>
+          <span>{query && `“${query}” · `}共 {total} 条结果</span>
           <Link href="/life">清除筛选</Link>
         </div>
       )}
@@ -198,16 +170,11 @@ export default function PublicLifeView({
                       <span className="classic-life-timeline__separator" aria-hidden="true">
                         ·
                       </span>
-                      <ItemTitle item={item} />
+                      <span className={styles.title}><ItemTitle item={item} /></span>
                     </h3>
-                    {(item.recommendation || item.source) && (
-                      <p className={styles.note}>
-                        {item.source && <span>{item.source}</span>}
-                        {item.source && item.recommendation && " · "}
-                        {item.recommendation}
-                      </p>
-                    )}
+                    {item.recommendation && <p className={styles.note}>{item.recommendation}</p>}
                   </div>
+                  {item.source && <small className={styles.source} title={item.source}>{item.source}</small>}
                 </article>
               ))}
             </div>

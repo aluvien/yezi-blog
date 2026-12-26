@@ -12,7 +12,7 @@ export default function ReaderExcerptActions({ id }: { id: number }) {
     setError("");
     try {
       const result = await excerptToNote(id);
-      if (result.ok) router.push(`/life?view=mine&item=${encodeURIComponent(result.note.uuid)}`);
+      if (result.ok) router.push(`/admin/knowledge?item=${encodeURIComponent(result.note.uuid)}`);
       else setError(result.error);
     } catch {
       setError("创建笔记失败，请重试。");

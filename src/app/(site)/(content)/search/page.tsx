@@ -6,7 +6,6 @@ import { getSiteAuthor } from "@/lib/site";
 import { getAuthorAvatar } from "@/lib/author";
 import { PostEntry } from "@/components/site/PostEntry";
 import { MomentEntry } from "@/components/site/MomentEntry";
-import { PageHeader } from "@/components/site/PageHeader";
 import { getSession } from "@/lib/auth";
 import { SEARCH_SCOPES, searchScope } from "@/lib/public-search";
 import styles from "./search.module.css";
@@ -35,14 +34,18 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       <button type="submit">搜索</button>
     </Form>
   );
-  if (!query) {
-    return (
-      <div className="mx-auto max-w-[760px] py-8 md:py-12">
-        <PageHeader eyebrow="站内搜索" title="搜索" description="输入关键词，查找文章与絮语。" />
-        {form}
+  const header = (total?: number) => (
+    <header>
+      <div className="page-header">
+        <div className="page-heading">
+          <h1 className="page-title">搜索</h1>
+          <span className="page-subtitle">{total === undefined ? "随笔与絮语" : `共 ${total} 条结果`}</span>
+        </div>
       </div>
-    );
-  }
+      {form}
+    </header>
+  );
+  if (!query) return header();
   // 全文搜索走 FTS5 索引（trigram 子串匹配，行为与内存过滤一致）。
   const posts = scope === "moment" ? [] : searchPosts(query);
   const moments = scope === "post" ? [] : searchMoments(query);
@@ -59,24 +62,18 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return (
-    <div className="mx-auto max-w-[760px] py-8 md:py-12">
-      <PageHeader
-        eyebrow="站内搜索"
-        title={`搜索：${query}`}
-        description={`找到 ${posts.length + moments.length} 条相关记录。`}
-      />
-
-      {form}
+    <>
+      {header(results.length)}
       {results.length === 0 ? (
-        <p className="py-16 text-center text-[14px] text-muted">没有找到相关内容。</p>
+        <p className="text-sm text-muted">没有找到相关内容。</p>
       ) : (
-        <div>
+        <div className={styles.results}>
           {results.map((result) => result.type === "post" ? (
-            <div key={`post-${result.post.id}`} className="py-6 md:py-7">
+            <div key={`post-${result.post.id}`}>
               <PostEntry post={result.post} commentCount={postCommentCounts.get(result.post.id) ?? 0} canEdit={isAuthorized} />
             </div>
           ) : (
-            <div key={`moment-${result.moment.id}`} className="py-6 md:py-7">
+            <div key={`moment-${result.moment.id}`}>
               <MomentEntry
                 moment={result.moment}
                 commentCount={momentCommentCounts.get(result.moment.id) ?? 0}
@@ -90,6 +87,6 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           ))}
         </div>
       )}
-    </div>
+    </>
   );
 }

@@ -21,7 +21,7 @@ export default async function LibraryPage({
         title="全部资料"
         description="管理文章、收藏、笔记和其他资料。"
         actions={
-          <Link className="admin-button admin-button-secondary px-3" href="/life?view=mine">
+          <Link className="admin-button admin-button-secondary px-3" href="/admin/knowledge">
             打开我的知识库
           </Link>
         }

@@ -20,7 +20,7 @@ export default async function NewPostPage({ searchParams }: {
   if(query.note){
     const n=typeof query.note==="string" && readNote(query.note);
     if (!n || source) notFound();
-    knowledgeSeed={origin:"note:"+n.uuid,title:n.title,content:n.markdown.replace(/!\[([^\]]*)\]\(\/api\/knowledge\/media\/[^)]+\)/g,"[待补图片 $1]").replace(/\[([^\]]+)\]\(\/life\?view=mine[^)]+\)/g,"$1")};
+    knowledgeSeed={origin:"note:"+n.uuid,title:n.title,content:n.markdown.replace(/!\[([^\]]*)\]\(\/api\/knowledge\/media\/[^)]+\)/g,"[待补图片 $1]").replace(/\[([^\]]+)\]\(\/(?:life\?view=mine|admin\/knowledge\?)[^)]*\)/g,"$1")};
   }
   if(query.excerpt){
     if(!source || !/^\d+$/.test(query.excerpt))notFound();

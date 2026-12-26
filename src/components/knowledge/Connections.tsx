@@ -31,7 +31,7 @@ export default async function Connections({ uuid }: { uuid: string }) {
           <span>
             {row.outgoing ? "关联" : "引用此条"} · {topicLabels[row.type]}
           </span>
-          <Link href={`/life?view=mine&item=${row.uuid}`}>{row.title}</Link>
+          <Link href={`/admin/knowledge?item=${row.uuid}`}>{row.title}</Link>
           <LinkPicker uuid={row.outgoing ? uuid : row.uuid} remove={row.outgoing ? row.uuid : uuid} />
         </div>
       ))}

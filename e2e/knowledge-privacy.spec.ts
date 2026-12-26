@@ -79,6 +79,13 @@ test("anonymous knowledge views only expose published snapshots and currently pu
     const privateView = await request.get("/life?view=mine", { maxRedirects: 0 });
     expect([302, 303, 307, 308]).toContain(privateView.status());
     expect(privateView.headers().location).toContain("/admin/login");
+    const workspace = await request.get(`/admin/knowledge?item=${privateNoteUuid}`, { maxRedirects: 0 });
+    expect([302, 303, 307, 308]).toContain(workspace.status());
+    expect(workspace.headers().location).toContain("/admin/login");
+    const login = new URL(workspace.headers().location, workspace.url());
+    expect(login.searchParams.get("next")).toBe("knowledge");
+    expect(login.searchParams.get("item")).toBe(privateNoteUuid);
+    expect(await workspace.text()).not.toContain(privateTitle);
     expect((await request.get("/api/admin/knowledge/transfer", { maxRedirects: 0 })).status()).toBe(401);
 
     const privateUrl = `/life/notes/${privateNoteUuid}`;

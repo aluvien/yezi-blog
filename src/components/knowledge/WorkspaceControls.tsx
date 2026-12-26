@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import { ChevronRight, FilePlus2, Link2, Pencil, Search, SlidersHorizontal, X } from "lucide-react";
 import { captureKnowledge, saveWorkspaceTopic } from "@/lib/knowledge/workspace-actions";
 import styles from "./Workspace.module.css";
@@ -236,15 +237,7 @@ export function WorkspaceControls({
   const reset = { q: "", kind: "", topic: 0, tag: "", page: 1 };
   return (
     <>
-      <header className={styles.heading}>
-        <h1>小记</h1>
-        <nav aria-label="浏览模式">
-          <Link href="/life" prefetch={false}>
-            公开浏览
-          </Link>
-          <span aria-current="page">我的知识库</span>
-        </nav>
-      </header>
+      <AdminPageHeader title="我的知识库" />
       <form
         className={styles.search}
         role="search"

@@ -197,7 +197,7 @@ export default function TransferPanel() {
           <p role="status" className="text-sm">
             {status}{" "}
             {!busy && (
-              <Link className="admin-link" href="/life?view=mine">
+              <Link className="admin-link" href="/admin/knowledge">
                 查看知识库
               </Link>
             )}

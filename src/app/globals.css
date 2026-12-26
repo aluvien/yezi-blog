@@ -5033,7 +5033,7 @@ html[data-layout-theme="classic"] .classic-bit-comments {
 }
 
 @media (max-width: 900px) {
-  html[data-layout-theme="classic"] .sidebar-actions .classic-search-trigger:not([data-home]) {
+  html[data-layout-theme="classic"] .sidebar-actions .classic-search-trigger:not([data-home], [aria-expanded="true"]) {
     display: none;
   }
 
