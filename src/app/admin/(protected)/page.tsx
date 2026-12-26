@@ -4,6 +4,7 @@ import { hasPendingFirstRunSetup } from "@/lib/first-run-setup";
 import { Activity, ArrowRight, Bookmark, ChevronRight, CircleAlert, FileText, FolderOpen, GitBranch, MessageCircle, Music2, Paperclip, Plus, ShieldCheck, Wind } from "lucide-react";
 import AdminReferenceAddButton from "@/components/admin/AdminReferenceAddButton";
 import { PendingReferenceRefresh } from "@/components/admin/ReferenceSelectionControls";
+import dashboardStyles from "./Dashboard.module.css";
 import styles from "@/components/admin/ReferenceLibrary.module.css";
 import { countReferenceLibrary, listReferenceLibrary } from "@/lib/db/references";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
@@ -30,10 +31,10 @@ export default function AdminDashboard() {
   const recentPosts = listRecentlyEditedPosts();
   const recentReferences = listReferenceLibrary({ limit: 5, order: "saved" });
   const tasks = [
-    { title: "待审核评论", count: pending, href: "/admin/comments", icon: MessageCircle },
+    { title: "待审核评论", count: pending, href: "/admin/comments?status=pending", icon: MessageCircle },
     { title: "尚未整理的收藏", count: countReferenceLibrary({ unorganized: true }), href: "/admin/references?unorganized=1", icon: FolderOpen },
     { title: "解析或缓存失败", count: countReferenceLibrary({ archiveFailed: true }), href: "/admin/references?archiveFailed=1", icon: CircleAlert },
-  ];
+  ].sort((a, b) => Number(b.count > 0) - Number(a.count > 0));
   const music = getQQMusicHealthAlertState();
   const commit = deployedBuildCommit();
   let backupLabel = "暂无本地备份";
@@ -75,7 +76,7 @@ export default function AdminDashboard() {
         ))}
       </div>
 
-      <div className="admin-dashboard-grid">
+      <div className={`admin-dashboard-grid ${dashboardStyles.grid}`}>
         <div className="admin-dashboard-column">
           <section className="admin-card" aria-labelledby="admin-recent-heading">
             <div className="admin-section-heading">
@@ -125,7 +126,7 @@ export default function AdminDashboard() {
           </section>
         </div>
         <div className="admin-dashboard-column">
-          <section className="admin-card" aria-labelledby="admin-tasks-heading">
+          <section className={`admin-card ${dashboardStyles.tasks}`} aria-labelledby="admin-tasks-heading">
             <div className="admin-section-heading">
               <h2 id="admin-tasks-heading">待办</h2>
             </div>

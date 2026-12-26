@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type ComponentProps } from "react";
+import { SiteNoticeProvider } from "./SiteNotice";
 import { MusicInitializer } from "@/components/site/MusicInitializer";
 import { CodeCopyInitializer } from "@/components/site/CodeCopyInitializer";
 import { SiteArticleReferenceInitializer } from "@/components/site/SiteArticleReferenceInitializer";
@@ -27,7 +28,7 @@ export function SiteLayoutInner({ player, ...shell }: Props) {
   }, []);
 
   return (
-    <>
+    <SiteNoticeProvider>
       <ClassicShell {...shell} />
       <ErrorBoundary label="MusicInitializer">
         <MusicInitializer />
@@ -37,6 +38,6 @@ export function SiteLayoutInner({ player, ...shell }: Props) {
       <ErrorBoundary label="GlobalMusicPlayer">
         <GlobalMusicPlayer {...player} />
       </ErrorBoundary>
-    </>
+    </SiteNoticeProvider>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+
 import PostHistory from "./PostHistory";
 import { EditorLinks, EditorSources } from "./PostSources";
 import EditorGallery from "./EditorGallery";
@@ -127,6 +129,7 @@ export default function PostForm({ knowledgeSeed, post, initialAttachments = [],
           return;
         }
         draft.saved();
+        toast.success(status === "draft" ? "草稿已保存" : post?.status === "published" ? "文章已更新" : "文章已发布");
         router.push("/admin/posts");
         router.refresh();
       } catch { setError("保存失败，请检查网络后重试，浏览器草稿已保留。"); }
@@ -424,8 +427,9 @@ export default function PostForm({ knowledgeSeed, post, initialAttachments = [],
         if (!response.ok || !data.attachment) throw new Error(data.error || "附件上传失败");
         setAttachments((current) => [data.attachment as Attachment, ...current]);
       }
+      toast.success("附件上传完成");
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "附件上传失败");
+      toast.error(error instanceof Error ? error.message : "附件上传失败");
     } finally {
       setUploadingAttachment(false);
       if (attachmentInputRef.current) attachmentInputRef.current.value = "";

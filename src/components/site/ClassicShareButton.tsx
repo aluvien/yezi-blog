@@ -1,11 +1,14 @@
 "use client";
 
+import { useSiteNotice } from "./SiteNotice";
+
 import { useState } from "react";
 import { Check, Link2, Share2 } from "lucide-react";
 
 type ShareState = "idle" | "loading" | "copied" | "shared" | "error";
 
 export function ClassicShareButton({ postId }: { postId: number }) {
+  const notify = useSiteNotice();
   const [state, setState] = useState<ShareState>("idle");
   const [shortPath, setShortPath] = useState("");
 
@@ -46,10 +49,12 @@ export function ClassicShareButton({ postId }: { postId: number }) {
       if (supportsNativeShare) {
         await navigator.share({ title: document.title, url });
         setState("shared");
+        notify("已分享");
       } else {
         const copied = await copyText(url);
         if (!copied) throw new Error("复制失败");
         setState("copied");
+        notify("链接已复制");
       }
       window.setTimeout(() => setState("idle"), 1800);
     } catch (error) {
@@ -59,6 +64,7 @@ export function ClassicShareButton({ postId }: { postId: number }) {
         return;
       }
       setState("error");
+      notify("分享失败，请重试");
       window.setTimeout(() => setState("idle"), 2200);
     }
   }

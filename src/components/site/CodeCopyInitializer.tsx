@@ -1,9 +1,12 @@
 "use client";
 
+import { useSiteNotice } from "./SiteNotice";
+
 import { useEffect } from "react";
 
 /** 为 Markdown 代码块提供轻量复制交互，不影响服务端生成的正文 HTML。 */
 export function CodeCopyInitializer() {
+  const notify = useSiteNotice();
   useEffect(() => {
     const onClick = async (event: MouseEvent) => {
       const target = event.target;
@@ -63,9 +66,17 @@ export function CodeCopyInitializer() {
         textarea.style.opacity = "0";
         document.body.appendChild(textarea);
         textarea.select();
-        document.execCommand("copy");
-        textarea.remove();
+        try {
+          if (!document.execCommand("copy")) throw new Error();
+        } catch {
+          notify("复制失败，请手动选择代码复制");
+          return;
+        } finally {
+          textarea.remove();
+          button.focus({ preventScroll: true });
+        }
       }
+      notify("代码已复制");
       button.dataset.state = "copied";
       window.setTimeout(() => {
         if (button.isConnected) button.dataset.state = "idle";
@@ -73,7 +84,7 @@ export function CodeCopyInitializer() {
     };
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
-  }, []);
+  }, [notify]);
 
   return null;
 }

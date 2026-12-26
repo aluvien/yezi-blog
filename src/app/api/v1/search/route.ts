@@ -1,13 +1,14 @@
 import { apiJson, apiOptions, paginationMeta, parsePagination, publicMoment, publicPost } from "@/lib/api";
 import { countApprovedCommentsBulk, getContentMetricsBulk, searchMoments, searchPosts } from "@/lib/db";
+import { stripMarkdown } from "@/lib/markdown";
+import { searchScope, type SearchSuggestion } from "@/lib/public-search";
 import { getClientIp, hashIp } from "@/lib/request";
 import { createSlidingWindowLimiter } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// 进程内限流是反向代理限流的补充；搜索本身也在 DAO 层限制候选行数，重启或
-// 多实例时不会退化成全量扫描。
+// 进程内限流是反向代理限流的补充。短词由数据库先匹配再限制返回行数。
 const allowSearchRequest = createSlidingWindowLimiter({ windowMs: 60_000, maxRequests: 60, maxKeys: 5_000 });
 
 export function GET(request: Request) {
@@ -20,8 +21,24 @@ export function GET(request: Request) {
 
   // 全文搜索走 FTS5 索引（trigram 子串匹配）。与旧版内存过滤相比，搜索词现在也会
   // 匹配文章分类（postMatchesSearch 语义），属于小幅行为增强。
-  const posts = searchPosts(query);
-  const moments = searchMoments(query);
+  const type = searchScope(params.get("type"));
+  const posts = type === "moment" ? [] : searchPosts(query);
+  const moments = type === "post" ? [] : searchMoments(query);
+  // 联想列表只需要标题和定位信息，不读取评论、互动数据，也不传输正文和附件。
+  if (params.get("view") === "suggestions") {
+    const limit = 8;
+    const candidates = [
+      ...posts.slice(0, limit).map(post => ({ type: "post" as const, entry: post })),
+      ...moments.slice(0, limit).map(moment => ({ type: "moment" as const, entry: moment })),
+    ].sort((a, b) => Date.parse(b.entry.created_at) - Date.parse(a.entry.created_at));
+    const data: SearchSuggestion[] = candidates.slice(0, limit).map(result => {
+      const common = { id: result.entry.id, date: result.entry.created_at.slice(0, 10) };
+      return result.type === "post"
+        ? { ...common, type: "post", title: result.entry.title, slug: result.entry.slug }
+        : { ...common, type: "moment", title: stripMarkdown(result.entry.content, 90) || "查看絮语" };
+    });
+    return apiJson({ data, meta: paginationMeta(1, limit, posts.length + moments.length), query });
+  }
   const postIds = posts.map((post) => post.id);
   const momentIds = moments.map((moment) => moment.id);
   const postCommentCounts = countApprovedCommentsBulk("post", postIds);

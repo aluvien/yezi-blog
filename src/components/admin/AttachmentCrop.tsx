@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ADMIN_CSRF_HEADER } from "@/lib/client-security";
@@ -25,7 +27,7 @@ export function AttachmentCrop({ attachmentId, src }: { attachmentId: number; sr
   async function doCrop() {
     const image = imgRef.current;
     if (!completedCrop || completedCrop.width <= 0 || completedCrop.height <= 0 || !image || image.clientWidth <= 0 || image.clientHeight <= 0) {
-      window.alert("请先在图片上拖出一个裁切区域");
+      toast.error("请先在图片上拖出一个裁切区域");
       return;
     }
     const scaleX = image.naturalWidth / image.clientWidth;
@@ -44,10 +46,11 @@ export function AttachmentCrop({ attachmentId, src }: { attachmentId: number; sr
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; attachment?: { id: number } };
       if (!res.ok || !data.attachment) throw new Error(data.error || "裁切失败");
+      toast.success("裁切完成，已生成新附件");
       router.push(`/admin/attachments/${data.attachment.id}`);
       router.refresh();
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : "裁切失败");
+      toast.error(e instanceof Error ? e.message : "裁切失败");
     } finally {
       setBusy(false);
     }

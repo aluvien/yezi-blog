@@ -30,6 +30,9 @@
     "benchmark:db": "node --experimental-strip-types --import ./tests/register-alias.mjs --test tests/db-performance.test.mjs"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@mozilla/readability": "^0.6.0",
     "@sansenjian/qq-music-api": "2.4.0",
     "@tiptap/extension-image": "^3.35.3",
@@ -55,6 +58,7 @@
     "react-image-crop": "^11.1.2",
     "sanitize-html": "^2.18.1",
     "sharp": "0.35.5",
+    "sonner": "^2.0.7",
     "tar": "^8.1.2"
   },
   "devDependencies": {

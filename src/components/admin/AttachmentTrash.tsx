@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { RotateCcw } from "lucide-react";
@@ -22,7 +24,7 @@ export default function AttachmentTrash({ files }: { files: TrashedAttachment[] 
         <div className="min-w-0"><p className="truncate text-sm font-medium">{file.original_name}</p><p className="mt-1 break-all text-xs text-neutral-500">{file.path}</p><p className="mt-1 text-xs text-neutral-400">{new Date(file.deletedAt).toLocaleString("zh-CN")} · {(file.size / 1024 / 1024).toFixed(2)} MB</p></div>
         <button type="button" disabled={pending} className="admin-action-link inline-flex shrink-0 items-center gap-1 text-sm disabled:opacity-50" onClick={() => startTransition(async () => {
           setError("");
-          try { const result = await restoreAttachmentAction(file.id); if (!result.ok) setError(result.error); else router.refresh(); }
+          try { const result = await restoreAttachmentAction(file.id); if (!result.ok) setError(result.error); else { toast.success("附件已恢复"); router.refresh(); } }
           catch { setError("恢复失败，请稍后重试"); }
         })}><RotateCcw size={14} />恢复</button>
       </li>)}

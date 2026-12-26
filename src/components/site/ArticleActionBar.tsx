@@ -1,5 +1,7 @@
 "use client";
 
+import { ChangingCount } from "./ChangingCount";
+
 import { useEffect, useState } from "react";
 import { MetricIcon } from "@/components/site/MetricIcon";
 
@@ -66,11 +68,11 @@ export function ArticleActionBar({ commentCount, targetId, initialMetrics, initi
         className={`inline-flex items-center gap-1 rounded-full px-1 py-0.5 transition hover:text-accent active:scale-90 ${liked ? "text-accent" : ""}`}
       >
         <MetricIcon type="like" />
-        <span>{metrics.likes}</span>
+        <ChangingCount value={metrics.likes} />
       </button>
       <span className="inline-flex items-center gap-1 rounded-full px-1 py-0.5" aria-label="浏览次数">
         <MetricIcon type="view" />
-        {metrics.views}
+        <ChangingCount value={metrics.views} />
       </span>
       <button
         type="button"

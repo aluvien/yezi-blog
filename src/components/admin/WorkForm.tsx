@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -52,6 +54,7 @@ export default function WorkForm({
         setError(r.error);
         return;
       }
+      toast.success("作品已保存");
       router.push("/admin/works");
       router.refresh();
     });

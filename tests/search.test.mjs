@@ -142,3 +142,34 @@ test("FTS detects equal-count payload corruption before it can omit a real resul
   assert.ok(repairedResults.some((item) => item.id === intact.id));
   assert.ok(repairedResults.some((item) => item.id === corrupted.id));
 });
+
+test("short Chinese queries filter before limiting, including old posts and moments", () => {
+  const oldPost = createPost({ title: "春天笔记", content: "旧文", tags: ["山茶"], status: "published" });
+  const oldMoment = createMoment({ content: "记得春天" });
+  db.prepare("UPDATE posts SET created_at = '2001-01-01' WHERE id = ?").run(oldPost.id);
+  db.prepare("UPDATE moments SET created_at = '2001-01-01' WHERE id = ?").run(oldMoment.id);
+  createPost({ title: "春天草稿", content: "私密", status: "draft" });
+  for (let i = 0; i < SEARCH_CANDIDATE_LIMIT + 5; i++) {
+    createPost({ title: "日常" + i, content: "新文章", status: "published" });
+    createMoment({ content: "新絮语" + i });
+  }
+  assert.deepEqual(searchPosts("春天").map(post => post.id), [oldPost.id]);
+  assert.deepEqual(searchPosts("山茶").map(post => post.id), [oldPost.id]);
+  assert.deepEqual(searchMoments("春天").map(moment => moment.id), [oldMoment.id]);
+  assert.equal(searchMoments("絮语").length, SEARCH_CANDIDATE_LIMIT);
+});
+
+test("short keywords preserve Unicode case matching for text and tags", () => {
+  const post = createPost({ title: "ÉTÉ", content: "小记", tags: ["Öl"], status: "published" });
+  const moment = createMoment({ content: "Ångström" });
+  assert.ok(searchPosts("ét").some(item => item.id === post.id));
+  assert.ok(searchPosts("öl").some(item => item.id === post.id));
+  assert.ok(searchMoments("åN").some(item => item.id === moment.id));
+});
+
+test("search treats punctuation and emoji as literal content", () => {
+  const hit = createPost({ title: '他说"喜欢"这本书', content: '50%_ 🌱叶', status: "published" });
+  for (const q of ['"喜欢"', '%_', '🌱叶']) {
+    assert.ok(searchPosts(q).some(post => post.id === hit.id), q);
+  }
+});

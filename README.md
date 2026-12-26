@@ -253,7 +253,7 @@ GET /api/v1/categories      # 分类列表，含已发布文章数 posts_count
 GET /api/v1/tags            # 已发布文章标签与计数，支持 ?limit=50
 GET /api/v1/references      # 公开引用卡片，支持 ?q=关键词&category=分类&page=1&limit=20
 GET /api/v1/reference-categories # 公开引用分类与计数
-GET /api/v1/search?q=关键词  # 搜索文章与想法，支持分页
+GET /api/v1/search?q=关键词  # 搜索随笔与絮语，支持分页和可选 type=post|moment；view=suggestions 仅返回前 8 条标题与定位信息
 GET /api/v1/interactions?target_type=post&target_id=1 # 阅读/点赞统计
 POST /api/v1/interactions   # body: { target_type, target_id, kind: "view" | "like" }
 POST /api/v1/comments       # 提交评论，沿用前台审核与限频规则

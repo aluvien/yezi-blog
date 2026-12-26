@@ -1,19 +1,20 @@
 "use client";
 
+import { useSiteNotice } from "@/components/site/SiteNotice";
+import { toast } from "sonner";
 import EditorDraftNotice from "./EditorDraftNotice";
 import { useEditorDraft } from "@/hooks/useEditorDraft";
 import { isMomentEditorDraft, type MomentEditorDraft } from "@/lib/editor-draft";
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createMomentAction, updateMomentAction } from "@/lib/actions/moments";
 import type { Moment } from "@/lib/db";
-import { uploadImage } from "./ImageUpload";
+import MomentImageQueue from "./MomentImageQueue";
+import { useMomentImageQueue } from "./useMomentImageQueue";
 import { MusicInsertDialog } from "./MusicInsertDialog";
 import { parsePostTags } from "@/lib/post-tags";
-import { momentImageCropStyle, normalizeMomentImageCrops, parseMomentImageCrops, type MomentImageCrops } from "@/lib/moment-image-crops";
+import { normalizeMomentImageCrops, parseMomentImageCrops, type MomentImageCrops } from "@/lib/moment-image-crops";
 import { MomentThumbnailDialog } from "./MomentThumbnailDialog";
-
-const MAX_IMAGES = 9;
 
 function initialImages(moment?: Moment): string[] {
   if (!moment) return [];
@@ -27,15 +28,15 @@ function initialImages(moment?: Moment): string[] {
 
 export default function MomentForm({ moment, onSuccess, onCancel, compact, uploadEndpoint = "/api/admin/upload" }: { moment?: Moment; onSuccess?: () => void; onCancel?: () => void; compact?: boolean; uploadEndpoint?: string }) {
   const router = useRouter();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const notify = useSiteNotice();
   const [content, setContent] = useState(moment?.content ?? "");
   const [tags, setTags] = useState(() => parsePostTags(moment?.tags).join(", "));
-  const [images, setImages] = useState<string[]>(() => initialImages(moment));
+  const queue = useMomentImageQueue(initialImages(moment), uploadEndpoint);
+  const { images, uploading, failed } = queue;
   const [imageCrops, setImageCrops] = useState<MomentImageCrops>(() => parseMomentImageCrops(moment?.image_crops, initialImages(moment)));
   const [editingImage, setEditingImage] = useState<string | null>(null);
   const [location, setLocation] = useState(moment?.location ?? "");
   const [original, setOriginal] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
   const [musicDialog, setMusicDialog] = useState(false);
@@ -46,26 +47,8 @@ export default function MomentForm({ moment, onSuccess, onCancel, compact, uploa
     value: { content, tags, images, location, imageCrops: normalizeMomentImageCrops(imageCrops, images) ?? {} },
     initial: { content: moment?.content ?? "", tags: parsePostTags(moment?.tags).join(", "), images: initialImages(moment), location: moment?.location ?? "", imageCrops: parseMomentImageCrops(moment?.image_crops, initialImages(moment)) },
     validate: isMomentEditorDraft,
-    restore: value => { setContent(value.content); setTags(value.tags); setImages(value.images); setLocation(value.location); setImageCrops(value.imageCrops ?? parseMomentImageCrops(moment?.image_crops, value.images)); },
+    restore: value => { setContent(value.content); setTags(value.tags); queue.restore(value.images); setLocation(value.location); setImageCrops(value.imageCrops ?? parseMomentImageCrops(moment?.image_crops, value.images)); },
   });
-
-  async function handleFiles(files: FileList | null) {
-    if (!files) return;
-    setUploading(true);
-    setError("");
-    try {
-      const available = Math.max(0, MAX_IMAGES - images.length);
-      for (const file of Array.from(files).slice(0, available)) {
-        const path = await uploadImage(file, original, uploadEndpoint);
-        setImages((prev) => (prev.length >= MAX_IMAGES ? prev : [...prev, path]));
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "上传失败");
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
-  }
 
   function insertMomentMusic(spec: string) {
     setContent((current) => {
@@ -124,6 +107,7 @@ export default function MomentForm({ moment, onSuccess, onCancel, compact, uploa
   }
 
   function submit() {
+    if (uploading || failed) { setError("请等待图片上传完成，并重试或移除失败的图片。"); return; }
     setError("");
     startTransition(async () => {
       try {
@@ -135,10 +119,13 @@ export default function MomentForm({ moment, onSuccess, onCancel, compact, uploa
           return;
         }
         draft.saved();
+        const message = moment ? "絮语已更新" : "絮语已发布";
         if (onSuccess) {
+          notify(message);
           onSuccess();
           router.refresh();
         } else {
+          toast.success(message);
           router.push("/admin/moments");
           router.refresh();
         }
@@ -146,7 +133,7 @@ export default function MomentForm({ moment, onSuccess, onCancel, compact, uploa
     });
   }
 
-  const thumbnailDialog = editingImage && <MomentThumbnailDialog key={editingImage} src={editingImage} crop={imageCrops[editingImage]} single={images.length === 1} onClose={crop => {
+  const thumbnailDialog = editingImage && <MomentThumbnailDialog key={editingImage} src={editingImage} crop={imageCrops[editingImage]} single={queue.items.length === 1} onClose={crop => {
     if (crop !== undefined) setImageCrops(current => {
       const next = { ...(normalizeMomentImageCrops(current, images) ?? {}) };
       if (crop === null) delete next[editingImage];
@@ -186,49 +173,9 @@ export default function MomentForm({ moment, onSuccess, onCancel, compact, uploa
             {locating ? "定位中…" : "使用现在位置"}
           </button>
         </div>
-        {images.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {images.map((src, i) => (
-              <div key={`${src}-${i}`} className="relative h-14 w-14">
-                <button type="button" className="block h-14 w-14 overflow-hidden rounded-md border border-neutral-200" onClick={() => setEditingImage(src)} aria-label={`编辑图片 ${i + 1} 的缩略图`} title="编辑缩略图">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt={`图片 ${i + 1}`} className="h-full w-full object-cover" style={{ ...momentImageCropStyle(imageCrops[src]), width: "100%", height: "100%", objectFit: "cover" }} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
-                  className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-neutral-900 text-[10px] text-white"
-                  aria-label="移除图片"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept="image/jpeg,image/png,image/webp,image/gif"
-          className="hidden"
-          onChange={(e) => handleFiles(e.target.files)}
-        />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-neutral-400">{images.length > 0 ? `${images.length}/${MAX_IMAGES}` : ""}</span>
-            <div className="flex items-center gap-2">
-              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-neutral-500">
-                <input type="checkbox" checked={original} onChange={(e) => setOriginal(e.target.checked)} className="h-3.5 w-3.5 accent-neutral-700" />
-                保留原图
-              </label>
-              <button
-              type="button"
-              disabled={uploading || images.length >= MAX_IMAGES}
-              onClick={() => inputRef.current?.click()}
-              className="rounded-md border border-neutral-300 px-3 py-1 text-sm text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
-            >
-              {uploading ? "上传中…" : "+ 图片"}
-            </button>
+        <MomentImageQueue {...queue} compact original={original} setOriginal={setOriginal} edit={setEditingImage} crops={imageCrops} />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setMusicDialog(true)}
@@ -247,7 +194,7 @@ export default function MomentForm({ moment, onSuccess, onCancel, compact, uploa
             )}
             <button
               type="button"
-              disabled={pending || uploading}
+              disabled={pending || uploading || failed}
               onClick={submit}
               className="rounded-md bg-neutral-900 px-4 py-1 text-sm font-medium text-white disabled:opacity-50"
             >
@@ -310,56 +257,11 @@ export default function MomentForm({ moment, onSuccess, onCancel, compact, uploa
           + 音乐
         </button>
       </div>
-      <div>
-        <div className="grid grid-cols-3 gap-2">
-          {images.map((src, i) => (
-            <div key={`${src}-${i}`} className="relative">
-              <button type="button" className="relative block aspect-square w-full overflow-hidden rounded-lg border border-neutral-200" onClick={() => setEditingImage(src)} aria-label={`编辑图片 ${i + 1} 的缩略图`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={src} alt={`图片 ${i + 1}`} className="h-full w-full object-cover" style={{ ...momentImageCropStyle(imageCrops[src]), width: "100%", height: "100%", objectFit: "cover" }} />
-                <span className="absolute inset-x-0 bottom-0 bg-black/50 py-1 text-xs text-white">编辑缩略图</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
-                className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-neutral-900 text-xs text-white"
-                aria-label="移除图片"
-              >
-                ×
-              </button>
-            </div>
-          ))}
-          {images.length < MAX_IMAGES && (
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => inputRef.current?.click()}
-              className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-neutral-300 text-sm text-neutral-400 active:bg-neutral-50"
-            >
-              {uploading ? "上传中…" : "+ 图片"}
-            </button>
-          )}
-        </div>
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
-          <span>最多 {MAX_IMAGES} 张，已选 {images.length} 张</span>
-          <label className="flex cursor-pointer items-center gap-1.5 text-neutral-500">
-            <input type="checkbox" checked={original} onChange={(e) => setOriginal(e.target.checked)} className="h-3.5 w-3.5 accent-neutral-700" />
-            保留原图（不压缩）
-          </label>
-        </div>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept="image/jpeg,image/png,image/webp,image/gif"
-          className="hidden"
-          onChange={(e) => handleFiles(e.target.files)}
-        />
-      </div>
+      <MomentImageQueue {...queue} original={original} setOriginal={setOriginal} edit={setEditingImage} crops={imageCrops} />
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <button
         type="button"
-        disabled={pending || uploading}
+        disabled={pending || uploading || failed}
         onClick={submit}
         className="admin-button admin-button-primary admin-form-submit disabled:opacity-50"
       >

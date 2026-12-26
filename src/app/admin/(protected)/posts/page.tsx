@@ -1,10 +1,11 @@
 import Link from "next/link";
+import styles from "./Posts.module.css";
 import { ChevronLeft, ChevronRight, Ellipsis, Plus, Search } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import DeleteButton from "@/components/admin/DeleteButton";
 import { listNewDrafts } from "@/lib/admin/editor-history";
 import { deletePostAction } from "@/lib/actions/posts";
-import { countAllPosts, getContentMetricsBulk, listAllPosts, type AdminPostStatus } from "@/lib/db";
+import { countAllPosts, getContentMetricsBulk, listAllPosts, type AdminPostStatus, type AdminPostSort } from "@/lib/db";
 import { formatDate } from "@/lib/format";
 import { parsePostTags } from "@/lib/post-tags";
 
@@ -17,25 +18,27 @@ const filters = [
   { status: "published", label: "已发布" },
 ] as const;
 
-function postsHref(status: AdminPostStatus, search: string, page = 1) {
+function postsHref(status: AdminPostStatus, search: string, sort: AdminPostSort, page = 1) {
   const query = new URLSearchParams();
   if (status !== "all") query.set("status", status);
   if (search) query.set("search", search);
+  if (sort !== "created") query.set("sort", sort);
   if (page > 1) query.set("page", String(page));
   return query.size ? `/admin/posts?${query}` : "/admin/posts";
 }
 
 export default async function AdminPostsPage({ searchParams }: {
-  searchParams: Promise<{ status?: string | string[]; search?: string | string[]; page?: string | string[] }>;
+  searchParams: Promise<{ status?: string | string[]; search?: string | string[]; page?: string | string[]; sort?: string | string[] }>;
 }) {
   const params = await searchParams;
   const status = params.status === "draft" || params.status === "published" ? params.status : "all";
   const search = typeof params.search === "string" ? params.search.trim().slice(0, 120) : "";
+  const sort: AdminPostSort = params.sort === "updated" || params.sort === "title" ? params.sort : "created";
   const total = countAllPosts({ status, search });
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const requestedPage = typeof params.page === "string" ? Number(params.page) : 1;
   const page = Number.isSafeInteger(requestedPage) ? Math.min(pageCount, Math.max(1, requestedPage)) : 1;
-  const posts = listAllPosts({ status, search, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const posts = listAllPosts({ status, search, sort, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
   const newDrafts = status !== "published" && !search && page === 1 ? listNewDrafts() : [];
   const metrics = getContentMetricsBulk("post", posts.map(post => post.id));
 
@@ -60,17 +63,22 @@ export default async function AdminPostsPage({ searchParams }: {
         </details>
       )}
       <section className="admin-card" aria-label="文章列表">
-        <div className="admin-post-toolbar">
+        <div className={`admin-post-toolbar ${styles.toolbar}`}>
           <nav className="admin-post-filters" aria-label="筛选文章">
             {filters.map(filter => (
-              <Link key={filter.status} href={postsHref(filter.status, search)} aria-current={status === filter.status ? "true" : undefined} prefetch={false}>{filter.label}</Link>
+              <Link key={filter.status} href={postsHref(filter.status, search, sort)} aria-current={status === filter.status ? "true" : undefined} prefetch={false}>{filter.label}</Link>
             ))}
           </nav>
-          <form action="/admin/posts" method="get" className="admin-post-search" role="search" key={status}>
+          <form action="/admin/posts" method="get" className={`admin-post-search ${styles.search}`} role="search" key={status + sort}>
             {status !== "all" && <input type="hidden" name="status" value={status} />}
+            <label htmlFor="post-sort" className="sr-only">文章排序</label>
+            <select id="post-sort" name="sort" defaultValue={sort} aria-label="文章排序">
+              <option value="created">创建时间</option><option value="updated">更新时间</option><option value="title">标题</option>
+            </select>
             <input type="search" aria-label="搜索文章" name="search" placeholder="搜索文章" maxLength={120} defaultValue={search} key={search} />
-            <button type="submit" className="admin-button admin-button-secondary" aria-label="提交搜索"><Search size={17} aria-hidden="true" /></button>
+            <button type="submit" className="admin-button admin-button-secondary" aria-label="应用筛选" title="应用筛选"><Search size={17} aria-hidden="true" /></button>
           </form>
+          {(status !== "all" || search || sort !== "created") && <Link href="/admin/posts" className={styles.clear}>清除筛选</Link>}
         </div>
         {posts.length ? (
           <ul className="admin-post-list">
@@ -109,9 +117,9 @@ export default async function AdminPostsPage({ searchParams }: {
           <span>共 {total} 篇</span>
           {pageCount > 1 && (
             <nav aria-label="文章分页">
-              {page > 1 && <Link href={postsHref(status, search, page - 1)} aria-label="上一页" prefetch={false}><ChevronLeft size={16} aria-hidden="true" /></Link>}
+              {page > 1 && <Link href={postsHref(status, search, sort, page - 1)} aria-label="上一页" prefetch={false}><ChevronLeft size={16} aria-hidden="true" /></Link>}
               <span>{page} / {pageCount}</span>
-              {page < pageCount && <Link href={postsHref(status, search, page + 1)} aria-label="下一页" prefetch={false}><ChevronRight size={16} aria-hidden="true" /></Link>}
+              {page < pageCount && <Link href={postsHref(status, search, sort, page + 1)} aria-label="下一页" prefetch={false}><ChevronRight size={16} aria-hidden="true" /></Link>}
             </nav>
           )}
         </div>

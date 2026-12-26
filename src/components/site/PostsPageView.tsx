@@ -6,7 +6,7 @@ import { getCachedSiteSettings } from "@/lib/server-data";
 import { formatDateOnly } from "@/lib/format";
 import { parsePostTags } from "@/lib/post-tags";
 import { stripMarkdown } from "@/lib/markdown";
-import { ClassicEntrySearch } from "@/components/site/ClassicEntrySearch";
+import { SiteSearch } from "@/components/site/SiteSearch";
 import { PUBLIC_ROUTES } from "@/lib/site-navigation";
 import { parsePostPage, POSTS_PAGE_SIZE } from "@/lib/post-pagination";
 
@@ -32,7 +32,7 @@ export async function PostsPageView({ searchParams, classic: classicOverride }: 
                 <Link className="page-subtitle__link page-subtitle__item" href={PUBLIC_ROUTES.postsRss}>RSS</Link>
               </span>
             </div>
-            <div className="page-actions"><ClassicEntrySearch label="随笔" /></div>
+            <div className="page-actions"><SiteSearch postsOnly /></div>
           </div>
         </div>
         {shown.length === 0 ? <p>还没有文章，敬请期待。</p> : (

@@ -1,5 +1,7 @@
 "use client";
 
+import { ChangingCount } from "./ChangingCount";
+
 import { useState } from "react";
 import type { ContentMetrics } from "@/lib/db";
 import { MetricIcon } from "@/components/site/MetricIcon";
@@ -27,7 +29,7 @@ export function MomentCommentToggle({
         <LikeButton targetType="moment" targetId={targetId} initialLikes={metrics?.likes ?? 0} initialLiked={initialLiked} />
         <span className="inline-flex items-center gap-1" aria-label="浏览次数">
           <MetricIcon type="view" />
-          {metrics?.views ?? 0}
+          <ChangingCount value={metrics?.views ?? 0} />
         </span>
         <span className="site-meta-spacer" aria-hidden="true" />
         <button

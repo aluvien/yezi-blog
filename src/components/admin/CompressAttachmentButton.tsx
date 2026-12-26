@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import type { ActionResult } from "@/lib/actions/posts";
@@ -39,10 +41,14 @@ export default function CompressAttachmentButton({
         onClick={() => {
           if (!window.confirm("压缩会在原文件上替换图片，但保留原链接；是否继续？")) return;
           startTransition(async () => {
-            const result = await action(profile);
-            if (!result.ok) window.alert(result.error);
-            else if (result.message) window.alert(result.message);
-            router.refresh();
+            try {
+              const result = await action(profile);
+              if (!result.ok) { toast.error(result.error); return; }
+              toast.success(result.message || "压缩完成");
+              router.refresh();
+            } catch {
+              toast.error("未能确认操作结果，请刷新页面后检查");
+            }
           });
         }}
         className="text-sm text-amber-700 disabled:opacity-50"

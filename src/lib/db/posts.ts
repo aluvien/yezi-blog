@@ -149,11 +149,14 @@ export function listPostsByCategory(category: string): Post[] {
 
 export type AdminPostStatus = "all" | "draft" | "published";
 
+export type AdminPostSort = "created" | "updated" | "title";
+
 export type AdminPostQuery = {
   limit?: number;
   offset?: number;
   status?: AdminPostStatus;
   search?: string;
+  sort?: AdminPostSort;
 };
 
 function adminPostQuery(options: AdminPostQuery = {}): { conditions: string[]; params: Array<string | number> } {
@@ -178,7 +181,8 @@ function adminPostQuery(options: AdminPostQuery = {}): { conditions: string[]; p
 export function listAllPosts(options: AdminPostQuery = {}): Post[] {
   const { limit, offset } = options;
   const query = adminPostQuery(options);
-  let sql = `SELECT * FROM posts${query.conditions.length > 0 ? ` WHERE ${query.conditions.join(" AND ")}` : ""} ORDER BY created_at DESC`;
+  const order = options.sort === "updated" ? "updated_at DESC, id DESC" : options.sort === "title" ? "title COLLATE NOCASE ASC, id DESC" : "created_at DESC";
+  let sql = `SELECT * FROM posts${query.conditions.length > 0 ? ` WHERE ${query.conditions.join(" AND ")}` : ""} ORDER BY ${order}`;
   const params = [...query.params];
   if (Number.isInteger(limit) && (limit as number) > 0) {
     sql += " LIMIT ?";

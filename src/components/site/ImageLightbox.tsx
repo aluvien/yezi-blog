@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import styles from "./ImageLightbox.module.css";
 
 export function LightboxOverlay({
   images,
@@ -15,71 +16,88 @@ export function LightboxOverlay({
 }) {
   const hasMultiple = images.length > 1;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const animationRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
   const [active, setActive] = useState(index);
-  // 记录指针按下位置，用于区分“点击”和“拖动滑动”：拖动后不触发关闭
-  const downPos = useRef<{ x: number; y: number } | null>(null);
-  const moved = useRef(false);
+  const [closing, setClosing] = useState(false);
+  const [dragY, setDragY] = useState(0);
+  const touch = useRef<{ x: number; y: number; vertical: boolean; moved: boolean; multi: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  const mouseDown = useRef<{ x: number; y: number } | null>(null);
 
-  // 滚动到指定图片：手动 rAF 动画，避免依赖浏览器 smooth scroll（在 snap 容器上不可靠）
-  const scrollToIndex = useCallback(
-    (i: number, smooth: boolean) => {
-      const el = scrollRef.current;
-      if (!el) return;
-      const clamped = Math.max(0, Math.min(images.length - 1, i));
-      const child = el.children[clamped] as HTMLElement | undefined;
-      if (!child) return;
-      const target = child.offsetLeft - (el.clientWidth - child.offsetWidth) / 2;
-      if (!smooth) {
-        el.scrollLeft = target;
-        return;
-      }
-      const start = el.scrollLeft;
-      const distance = target - start;
-      if (Math.abs(distance) < 1) return;
-      const duration = 300;
-      const startTime = performance.now();
-      const step = (now: number) => {
-        const t = Math.min(1, (now - startTime) / duration);
-        el.scrollLeft = start + distance * (1 - Math.pow(1 - t, 3));
-        if (t < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    },
-    [images.length],
-  );
+  const requestClose = useCallback(() => {
+    if (closeTimer.current !== null) return;
+    setClosing(true);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    closeTimer.current = setTimeout(() => onCloseRef.current(), reduced ? 0 : 180);
+  }, []);
 
+  const scrollToIndex = useCallback((i: number, smooth: boolean) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(images.length - 1, i));
+    const child = el.children[clamped] as HTMLElement | undefined;
+    if (!child) return;
+    const target = child.offsetLeft - (el.clientWidth - child.offsetWidth) / 2;
+    if (animationRef.current !== null) cancelAnimationFrame(animationRef.current);
+    if (!smooth || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      el.scrollLeft = target;
+      return;
+    }
+    const start = el.scrollLeft;
+    const distance = target - start;
+    const startTime = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / 300);
+      el.scrollLeft = start + distance * (1 - Math.pow(1 - t, 3));
+      if (t < 1) animationRef.current = requestAnimationFrame(step);
+      else animationRef.current = null;
+    };
+    animationRef.current = requestAnimationFrame(step);
+  }, [images.length]);
   const goTo = useCallback((i: number) => scrollToIndex(i, true), [scrollToIndex]);
 
-  // 初始定位到点击的那张（无动画）
   useEffect(() => {
     scrollToIndex(index, false);
+    // The initial index is captured at mount; subsequent changes come from scrolling.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      else if (e.key === "ArrowLeft" && hasMultiple) goTo(active - 1);
-      else if (e.key === "ArrowRight" && hasMultiple) goTo(active + 1);
-    },
-    [hasMultiple, active, goTo, onClose],
-  );
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+      if (animationRef.current !== null) cancelAnimationFrame(animationRef.current);
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, []);
 
   useEffect(() => {
-    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    document.addEventListener("keydown", handleKeyDown);
-    closeButtonRef.current?.focus({ preventScroll: true });
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "";
-      previousFocusRef.current?.focus({ preventScroll: true });
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); requestClose(); }
+      else if (e.key === "ArrowLeft" && hasMultiple) { e.preventDefault(); goTo(active - 1); }
+      else if (e.key === "ArrowRight" && hasMultiple) { e.preventDefault(); goTo(active + 1); }
+      else if (e.key === "Tab") {
+        const buttons = Array.from(dialogRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])
+          .filter((button) => button.getClientRects().length > 0);
+        if (!buttons.length) return;
+        const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        if (e.shiftKey && current <= 0) { e.preventDefault(); buttons[buttons.length - 1].focus(); }
+        else if (!e.shiftKey && (current === -1 || current === buttons.length - 1)) { e.preventDefault(); buttons[0].focus(); }
+      }
     };
-  }, [handleKeyDown]);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [active, goTo, hasMultiple, requestClose]);
 
-  // 滚动时更新当前索引（计数与键盘基准）
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -89,64 +107,81 @@ export function LightboxOverlay({
     Array.from(el.children).forEach((child, i) => {
       const node = child as HTMLElement;
       const d = Math.abs(node.offsetLeft + node.offsetWidth / 2 - center);
-      if (d < best) {
-        best = d;
-        nearest = i;
-      }
+      if (d < best) { best = d; nearest = i; }
     });
-    if (nearest !== active) {
-      setActive(nearest);
-      onIndexChange(nearest);
-    }
+    if (nearest !== active) { setActive(nearest); onIndexChange(nearest); }
   }, [active, onIndexChange]);
 
-  const onPointerDown = useCallback((e: React.PointerEvent) => {
-    downPos.current = { x: e.clientX, y: e.clientY };
-    moved.current = false;
-  }, []);
-  const onPointerMove = useCallback((e: React.PointerEvent) => {
-    const dp = downPos.current;
-    if (!dp) return;
-    if (Math.abs(e.clientX - dp.x) > 8 || Math.abs(e.clientY - dp.y) > 8) moved.current = true;
-  }, []);
-  const onPointerUp = useCallback(() => {
-    downPos.current = null;
-  }, []);
-  const onClick = useCallback(() => {
-    // 拖动滑动后不关闭；只有纯点击空白才关闭（图片自身 stopPropagation）
-    if (moved.current) {
-      moved.current = false;
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) {
+      if (touch.current) touch.current.multi = true;
+      setDragY(0);
       return;
     }
-    onClose();
-  }, [onClose]);
+    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, vertical: false, moved: false, multi: false };
+    suppressClick.current = false;
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    const start = touch.current;
+    if (!start) return;
+    if (e.touches.length !== 1) { start.multi = true; setDragY(0); return; }
+    if (start.multi) return;
+    const dx = e.touches[0].clientX - start.x;
+    const dy = e.touches[0].clientY - start.y;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) start.moved = true;
+    if (dy > 10 && dy > Math.abs(dx) * 1.3) start.vertical = true;
+    if (start.vertical) setDragY(Math.max(0, dy));
+  };
+  const onTouchEnd = () => {
+    const start = touch.current;
+    if (!start) return;
+    suppressClick.current = start.moved || start.multi;
+    if (start.vertical && !start.multi && dragY > 100) requestClose();
+    else setDragY(0);
+    touch.current = null;
+  };
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="图片预览"
-      className="fixed inset-0 z-[100] bg-black/90"
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onClick={onClick}
+      className={`fixed inset-0 z-[100] bg-black/90 ${styles.overlay} ${closing ? styles.closing : ""}`}
+      onPointerDown={(e) => {
+        if (e.pointerType === "mouse") { mouseDown.current = { x: e.clientX, y: e.clientY }; suppressClick.current = false; }
+      }}
+      onPointerMove={(e) => {
+        const start = mouseDown.current;
+        if (start && (Math.abs(e.clientX - start.x) > 8 || Math.abs(e.clientY - start.y) > 8)) suppressClick.current = true;
+      }}
+      onPointerUp={() => { mouseDown.current = null; }}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      onTouchCancel={() => { touch.current = null; setDragY(0); suppressClick.current = true; }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (suppressClick.current) { suppressClick.current = false; return; }
+        requestClose();
+      }}
     >
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="flex h-full w-full snap-x snap-mandatory items-center gap-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className={`flex h-full w-full snap-x snap-mandatory items-center gap-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${styles.scroller}`}
+        style={dragY ? { transform: `translateY(${dragY}px)`, transition: "none" } : undefined}
       >
         {images.map((img, i) => (
           <div key={i} className="flex h-full w-full shrink-0 snap-start items-center justify-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            {Math.abs(i - active) <= 1 && <img
               src={img.src}
               alt={img.alt}
               draggable={false}
               className="max-h-[84vh] max-w-[86vw] select-none object-contain"
               onClick={(e) => e.stopPropagation()}
-            />
+            />}
           </div>
         ))}
       </div>
@@ -182,7 +217,7 @@ export function LightboxOverlay({
         aria-label="关闭"
         onClick={(e) => {
           e.stopPropagation();
-          onClose();
+          requestClose();
         }}
         className="absolute right-5 top-4 z-10 flex h-14 w-14 items-center justify-center text-white/65 transition-colors hover:text-white"
       >

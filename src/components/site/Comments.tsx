@@ -1,5 +1,7 @@
 "use client";
 
+import { ChangingCount } from "./ChangingCount";
+
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatRelativeTime } from "@/lib/format";
@@ -168,7 +170,7 @@ export function Comments({
       {showHeader && (
         <div className="comment-header-row mb-5 flex items-center justify-between gap-3">
           <h2 className="comments-title" style={{ margin: 0, lineHeight: 1 }}>
-            {shownCount > 0 ? `${shownCount} 条精选留言` : "还没有留言"}
+            {shownCount > 0 ? <><ChangingCount value={shownCount} /> 条精选留言</> : "还没有留言"}
           </h2>
           {formCollapsed ? (
             <button
@@ -332,7 +334,7 @@ export function Comments({
             </button>
           </div>
           {message && (
-            <p role="status" className={`comment-form-message ${message.ok ? "is-success" : "is-error"}`}>{message.text}</p>
+            <p role={message.ok ? "status" : "alert"} className={`comment-form-message ${message.ok ? "is-success" : "is-error"}`}>{message.text}</p>
           )}
         </form>
       )}

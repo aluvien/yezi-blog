@@ -1,0 +1,4 @@
+@media (max-width: 730px) {
+  .grid > div { display: contents; }
+  .tasks { order: -1; }
+}

@@ -39,7 +39,6 @@ export function ClassicShell({ children, siteName, footerText, sidebarIntroHtml 
   const pathname = pendingHome ? PUBLIC_ROUTES.home : currentPath;
   const darkTheme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
   const themeLabel = darkTheme ? "日间模式" : "夜间模式";
-  const isHome = pathname === "/";
   const [readingState, setReadingState] = useState({ path: "", active: false });
   const [urlReading, setUrlReading] = useState(false);
   // body.dataset.reading 是切页时由 effect 归一化的外部状态；一起判断可避免
@@ -145,7 +144,7 @@ export function ClassicShell({ children, siteName, footerText, sidebarIntroHtml 
               <Book className="icon icon-book-closed" strokeWidth={2} aria-hidden="true" />
             </button>
           ) : null}
-          {isHome ? <div className="classic-mobile-search"><SiteSearch placeholder="搜索：标题 / 摘要 / 标签" /></div> : null}
+          <SiteSearch key={pathname} />
           <Link className="icon-button rss-link sidebar-action--rail-hidden" href={PUBLIC_ROUTES.rss} aria-label="RSS 订阅" data-tooltip="RSS 订阅"><Rss className="icon" strokeWidth={2} aria-hidden="true" /></Link>
           <button id="theme-toggle" className="icon-button theme-toggle" type="button" aria-label={themeLabel} data-tooltip={themeLabel} onClick={toggleTheme}>
             <Moon className="icon icon-moon" strokeWidth={2} aria-hidden="true" />

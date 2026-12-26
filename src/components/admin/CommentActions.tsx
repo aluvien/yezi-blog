@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -26,14 +28,15 @@ export default function CommentActions({
   const [reply, setReply] = useState(initialReply ?? "");
   const [error, setError] = useState("");
 
-  function run(action: () => Promise<Result>, onSuccess?: () => void) {
+  function run(action: () => Promise<Result>, success: string, onSuccess?: () => void) {
     setError("");
     startTransition(async () => {
-      const result = await action();
+      const result = await action().catch(() => ({ ok: false as const, error: "操作失败，请检查网络后重试" }));
       if (!result.ok) {
         setError(result.error);
         return;
       }
+      toast.success(success);
       onSuccess?.();
       router.refresh();
     });
@@ -43,11 +46,11 @@ export default function CommentActions({
     <div className="admin-comment-actions mt-3 border-t border-neutral-100 pt-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {status === "pending" ? (
-          <button type="button" disabled={pending} onClick={() => run(() => approveCommentAction(id))} className="admin-action-link admin-action-link-success text-sm font-medium text-green-700 disabled:opacity-50">
+          <button type="button" disabled={pending} onClick={() => run(() => approveCommentAction(id), "评论已公开")} className="admin-action-link admin-action-link-success text-sm font-medium text-green-700 disabled:opacity-50">
             通过并公开
           </button>
         ) : (
-          <button type="button" disabled={pending} onClick={() => run(() => hideCommentAction(id))} className="admin-action-link admin-action-link-warning text-sm text-amber-700 disabled:opacity-50">
+          <button type="button" disabled={pending} onClick={() => run(() => hideCommentAction(id), "评论已撤回")} className="admin-action-link admin-action-link-warning text-sm text-amber-700 disabled:opacity-50">
             撤回审核
           </button>
         )}
@@ -58,7 +61,7 @@ export default function CommentActions({
           type="button"
           disabled={pending}
           onClick={() => {
-            if (window.confirm("确定永久删除这条评论？")) run(() => deleteCommentAction(id));
+            if (window.confirm("确定永久删除这条评论？")) run(() => deleteCommentAction(id), "评论已删除");
           }}
           className="admin-action-link admin-action-link-danger text-sm text-red-600 disabled:opacity-50"
         >
@@ -82,7 +85,7 @@ export default function CommentActions({
             <button
               type="button"
               disabled={pending}
-              onClick={() => run(() => replyCommentAction(id, reply), () => setEditingReply(false))}
+              onClick={() => run(() => replyCommentAction(id, reply), reply.trim() ? "回复已保存" : "回复已清除", () => setEditingReply(false))}
               className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
             >
               {reply.trim() ? "保存回复" : "清除回复"}

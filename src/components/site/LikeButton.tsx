@@ -1,5 +1,7 @@
 "use client";
 
+import { ChangingCount } from "./ChangingCount";
+
 import { useState } from "react";
 import { MetricIcon } from "@/components/site/MetricIcon";
 
@@ -39,7 +41,7 @@ export function LikeButton({ targetType, targetId, initialLikes, initialLiked = 
       className={`-m-1 inline-flex min-h-7 items-center gap-1 rounded-full px-1 transition-colors hover:text-accent active:scale-90 ${liked ? "text-accent" : ""}`}
     >
       <MetricIcon type="like" />
-      <span>{likes}</span>
+      <ChangingCount value={likes} />
     </button>
   );
 }

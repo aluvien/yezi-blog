@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+
 import { useRef, useState } from "react";
 import type { Attachment } from "@/lib/db";
 import { ADMIN_CSRF_HEADER } from "@/lib/client-security";
@@ -42,7 +44,7 @@ async function resizeImage(file: File, maxDim: number, quality: number): Promise
 }
 
 /** 上传图片:默认客户端 canvas 预压缩 + 服务端 sharp 精压;original=true 保留原图。返回 path。 */
-async function uploadImageData(file: File, original = false, endpoint = "/api/admin/upload"): Promise<{ path: string; attachment?: Attachment }> {
+async function uploadImageData(file: File, original = false, endpoint = "/api/admin/upload", signal?: AbortSignal): Promise<{ path: string; attachment?: Attachment }> {
   let uploadFile: Blob = file;
   if (!original && file.type.startsWith("image/") && file.type !== "image/gif") {
     try {
@@ -55,6 +57,9 @@ async function uploadImageData(file: File, original = false, endpoint = "/api/ad
   fd.append("file", uploadFile, file.name);
   fd.append("original", String(original));
   const controller = new AbortController();
+  if (signal?.aborted) throw new Error("已取消上传");
+  const cancel = () => controller.abort();
+  signal?.addEventListener("abort", cancel, { once: true });
   const timeoutId = window.setTimeout(() => controller.abort(), 60_000);
   let res: Response;
   try {
@@ -73,14 +78,15 @@ async function uploadImageData(file: File, original = false, endpoint = "/api/ad
     throw new Error("无法连接上传服务，请刷新页面后重试");
   } finally {
     window.clearTimeout(timeoutId);
+    signal?.removeEventListener("abort", cancel);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "上传失败");
   return { path: data.path as string, attachment: data.attachment as Attachment | undefined };
 }
 
-export async function uploadImage(file: File, original = false, endpoint = "/api/admin/upload"): Promise<string> {
-  return (await uploadImageData(file, original, endpoint)).path;
+export async function uploadImage(file: File, original = false, endpoint = "/api/admin/upload", signal?: AbortSignal): Promise<string> {
+  return (await uploadImageData(file, original, endpoint, signal)).path;
 }
 
 /** 单图上传:显示缩略图,可更换/移除,可勾选"保留原图"。 */
@@ -107,9 +113,10 @@ export default function ImageUpload({
     try {
       const uploaded = await uploadImageData(file, original);
       onChange(uploaded.path);
+      toast.success("图片上传完成");
       if (uploaded.attachment) onAttachmentUploaded?.(uploaded.attachment);
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : "上传失败");
+      toast.error(e instanceof Error ? e.message : "上传失败");
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";

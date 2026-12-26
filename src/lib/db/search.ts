@@ -10,18 +10,11 @@ const FTS_MIN_QUERY_LENGTH = 3;
 // 搜索体验没有额外价值，分页也不会因此隐式加载未显示的完整正文。
 export const SEARCH_CANDIDATE_LIMIT = 100;
 
-/** 去掉 FTS5 查询语法里的特殊字符，避免 MATCH 表达式解析失败。 */
-function ftsEscapeTerm(value: string): string {
-  return value.replace(/["*^(){}[\]\\:]/g, " ");
-}
-
 /** Build a safe FTS phrase query, or return null to preserve the scan fallback. */
 function ftsMatchQuery(query: string): string | null {
   const trimmed = query.trim();
-  if (trimmed.length < FTS_MIN_QUERY_LENGTH) return null;
-  const safe = ftsEscapeTerm(trimmed).replace(/\s+/g, " ").trim();
-  if (safe.length < FTS_MIN_QUERY_LENGTH) return null;
-  return `"${safe}"`;
+  if ([...trimmed].length < FTS_MIN_QUERY_LENGTH) return null;
+  return `"${trimmed.replaceAll('"', '""')}"`;
 }
 
 /**
@@ -81,16 +74,38 @@ export function momentMatchesSearch(moment: Moment, query: string): boolean {
   return moment.content.toLocaleLowerCase().includes(query.toLocaleLowerCase());
 }
 
-function fallbackPosts(): Post[] {
-  return db
-    .prepare("SELECT * FROM posts WHERE status = 'published' ORDER BY created_at DESC LIMIT ?")
-    .all(SEARCH_CANDIDATE_LIMIT) as Post[];
+// SQLite 的 lower() 只处理 ASCII。中文等没有大小写的短词直接匹配，
+// 只有带大小写的非 ASCII 字母才需要在扫描期间调用 JS。
+db.function("yezi_lower", { deterministic: true, directOnly: true }, value =>
+  typeof value === "string" ? value.toLocaleLowerCase() : value);
+
+function fallbackMatch(query: string) {
+  const hasCase = query.toLocaleUpperCase() !== query.toLocaleLowerCase();
+  const nonAsciiLetters = query.replace(/[a-z]/gi, "");
+  const fold = nonAsciiLetters.toLocaleUpperCase() !== nonAsciiLetters.toLocaleLowerCase() ? "yezi_lower" : "lower";
+  return (field: "title" | "content" | "category" | "tags" | "value") =>
+    `instr(${hasCase ? `${fold}(${field})` : field}, @q) > 0`;
 }
 
-function fallbackMoments(): Moment[] {
-  return db
-    .prepare("SELECT * FROM moments ORDER BY created_at DESC LIMIT ?")
-    .all(SEARCH_CANDIDATE_LIMIT) as Moment[];
+// 短词无法使用 trigram。在 SQLite 内先匹配，再限制读回的行数，否则旧文永远无法命中。
+function fallbackPosts(query: string): Post[] {
+  const matches = fallbackMatch(query);
+  return db.prepare(`
+    SELECT * FROM posts WHERE status = 'published' AND (
+      ${matches("title")} OR ${matches("category")} OR ${matches("content")} OR
+      CASE WHEN json_valid(tags) THEN EXISTS (
+        SELECT 1 FROM json_each(tags) WHERE ${matches("value")}
+      ) ELSE ${matches("tags")} END
+    ) ORDER BY created_at DESC, id DESC LIMIT @limit
+  `).all({ q: query.toLocaleLowerCase(), limit: SEARCH_CANDIDATE_LIMIT }) as Post[];
+}
+
+function fallbackMoments(query: string): Moment[] {
+  const matches = fallbackMatch(query);
+  return db.prepare(`
+    SELECT * FROM moments WHERE ${matches("content")}
+    ORDER BY created_at DESC, id DESC LIMIT @limit
+  `).all({ q: query.toLocaleLowerCase(), limit: SEARCH_CANDIDATE_LIMIT }) as Moment[];
 }
 
 /** 已发布文章全文搜索：FTS5 缩小候选后按 includes 精确过滤，结果按时间倒序。 */
@@ -98,7 +113,7 @@ export function searchPosts(query: string): Post[] {
   const needle = query.trim();
   if (!needle) return [];
   const candidates = ftsCandidatePosts(needle);
-  const rows = candidates ?? fallbackPosts();
+  const rows = candidates ?? fallbackPosts(needle);
   return rows
     .filter((post) => postMatchesSearch(post, needle))
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -109,7 +124,7 @@ export function searchMoments(query: string): Moment[] {
   const needle = query.trim();
   if (!needle) return [];
   const candidates = ftsCandidateMoments(needle);
-  const rows = candidates ?? fallbackMoments();
+  const rows = candidates ?? fallbackMoments(needle);
   return rows
     .filter((moment) => momentMatchesSearch(moment, needle))
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());

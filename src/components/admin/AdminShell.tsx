@@ -1,5 +1,7 @@
 "use client";
 
+import { Toaster } from "sonner";
+
 import LibrarySearchButton from "./LibrarySearchButton";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -36,6 +38,11 @@ export default function AdminShell({ children, siteName, host, pendingCount }: {
     </Link>
   );
   return <div className={`admin-shell admin-workspace${collapsed ? " is-collapsed" : ""}`}>
+    <Toaster position="top-center" visibleToasts={3} duration={2600} offset={18}
+      mobileOffset={{ top: "max(12px, env(safe-area-inset-top))", left: 16, right: 16 }}
+      containerAriaLabel="操作提示" toastOptions={{
+        style: { background: "var(--admin-card-bg)", color: "var(--foreground)", borderColor: "var(--admin-line)" },
+      }} />
     <a className="admin-skip-link" href="#admin-content">跳转到页面内容</a>
     <aside className="admin-sidebar" aria-label="桌面导航">
       <div className="admin-brand-area">{brand(collapsed)}</div>

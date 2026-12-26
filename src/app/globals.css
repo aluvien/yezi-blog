@@ -228,10 +228,6 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-.site-search {
-  position: relative;
-}
-
 .site-header-icon-button {
   background: transparent;
 }
@@ -240,57 +236,6 @@ body {
   background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 
-.site-search-trigger {
-  display: inline-flex;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--divider);
-  border-radius: 4px;
-  color: var(--muted);
-  transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
-}
-
-.site-search-trigger:hover,
-.site-search-trigger[aria-expanded="true"] {
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  color: var(--accent-strong);
-}
-
-.site-search-popover {
-  position: absolute;
-  top: calc(100% + 9px);
-  right: 0;
-  z-index: 55;
-  width: min(300px, calc(100vw - 28px));
-  border: 1px solid var(--divider);
-  border-radius: 8px;
-  background: var(--glass-popover);
-  padding: 10px;
-  box-shadow: 0 18px 42px rgb(0 0 0 / 10%);
-  backdrop-filter: blur(12px);
-}
-
-.site-search-form {
-  display: flex;
-  gap: 7px;
-}
-
-.site-search-form input {
-  min-width: 0;
-  flex: 1;
-  border: 1px solid var(--divider);
-  border-radius: 5px;
-  background: var(--paper);
-  padding: 8px 10px;
-  color: var(--foreground);
-  font-size: 13px;
-  outline: none;
-}
-
-/* iOS Safari 会在聚焦字号小于 16px 的输入框时自动放大页面。 */
 @media (max-width: 699px) {
   html,
   body {
@@ -298,24 +243,6 @@ body {
     touch-action: pan-x pan-y;
   }
 
-  .site-search-form input {
-    font-size: 16px;
-    line-height: 1.25;
-  }
-}
-
-.site-search-form input:focus {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
-.site-search-form button {
-  flex: 0 0 auto;
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  padding: 0 11px;
-  color: var(--accent-strong);
-  font-size: 12px;
 }
 
 .site-footer {
@@ -3781,15 +3708,9 @@ html[data-layout-theme="classic"] body {
   background-size: 28px 28px;
 }
 
-[data-layout-theme="classic"] .site-search-trigger,
 [data-layout-theme="classic"] .site-theme-toggle {
   border: 0;
   border-radius: 0;
-}
-
-[data-layout-theme="classic"] .site-search-popover {
-  border-radius: 0;
-  box-shadow: 0 12px 30px rgb(0 0 0 / 10%);
 }
 
 [data-layout-theme="classic"] .site-list-heading,
@@ -3919,24 +3840,6 @@ html[data-layout-theme="classic"] body {
 }
 
 @media (min-width: 820px) {
-
-  [data-layout-theme="classic"] .site-search {
-    order: 2;
-    margin-top: 12px;
-  }
-
-  [data-layout-theme="classic"] .site-search-trigger {
-    width: 100%;
-    justify-content: flex-start;
-    padding-left: 10px;
-  }
-
-  [data-layout-theme="classic"] .site-search-trigger::after {
-    margin-left: 8px;
-    content: "检索文字";
-    font-family: var(--font-site);
-    font-size: 13px;
-  }
 
   [data-layout-theme="classic"] .site-footer {
     grid-column: 2;
@@ -5061,10 +4964,6 @@ html[data-layout-theme="classic"] .home-feed-card__metrics .site-metric-icon {
   flex-basis: 13px;
 }
 
-html[data-layout-theme="classic"] .classic-mobile-search {
-  display: none;
-}
-
 html[data-layout-theme="classic"] .site-footer {
   display: flex;
   align-items: center;
@@ -5134,100 +5033,7 @@ html[data-layout-theme="classic"] .classic-bit-comments {
 }
 
 @media (max-width: 900px) {
-  html[data-layout-theme="classic"] .classic-mobile-search {
-    display: inline-flex;
-  }
-
-  html[data-layout-theme="classic"] .classic-mobile-search .site-search {
-    display: inline-flex;
-  }
-
-  html[data-layout-theme="classic"] .classic-mobile-search .site-search-trigger {
-    width: 36px;
-    height: 36px;
-    border: 0;
-  }
-
-  /* 首页搜索与随笔页搜索使用同一套展开语言：输入框从放大镜左侧
-   * 展开为一条细线，触发按钮保持透明，仅用文字颜色表示打开状态。 */
-  html[data-layout-theme="classic"] body.home .classic-mobile-search .site-search {
-    min-height: 34px;
-  }
-
-  html[data-layout-theme="classic"] body.home .classic-mobile-search .site-search-trigger {
-    width: 34px;
-    height: 34px;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    color: var(--muted);
-    outline: none;
-    transition: color 0.2s ease;
-  }
-
-  html[data-layout-theme="classic"] body.home .classic-mobile-search .site-search-trigger:hover,
-  html[data-layout-theme="classic"] body.home .classic-mobile-search .site-search-trigger[aria-expanded="true"] {
-    border-color: transparent;
-    background: transparent;
-    color: var(--text);
-  }
-
-  html[data-layout-theme="classic"] body.home .classic-mobile-search .site-search-trigger svg {
-    width: 20px;
-    height: 20px;
-    display: block;
-    /* 首页搜索按钮与右侧主题按钮共用同一条水平中心线；随笔页的
-     * 4px 基线补偿只适用于页面标题旁的控件。 */
-    transform: none;
-    transition: transform 0.2s ease;
-  }
-
-  html[data-layout-theme="classic"] body.home .classic-mobile-search .site-search-popover {
-    /* 与 .entry-search-panel 的垂直偏移保持一致。 */
-    top: calc(50% + 2px - 13px);
-    right: calc(100% + 8px);
-    /* 给左侧站点标题留出固定的安全区，避免 320px 等窄屏时输入框
-     * 覆盖标题；更宽屏幕保持随笔页的 196px 宽度。 */
-    width: min(196px, calc(100vw - 194px));
-    border: 0;
-    border-radius: 0;
-    background: var(--bg);
-    padding: 0;
-    box-shadow: none;
-    backdrop-filter: none;
-  }
-
-  html[data-layout-theme="classic"] body.home .classic-mobile-search .site-search-form {
-    display: block;
-  }
-
-  html[data-layout-theme="classic"] body.home .classic-mobile-search .site-search-form input {
-    width: 100%;
-    min-width: 0;
-    border: 0;
-    border-bottom: 1px solid var(--border);
-    border-radius: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--font-readable);
-    font-size: 16px;
-    font-weight: 400;
-    line-height: 1.3;
-    padding: 4px 6px;
-    outline: none;
-  }
-
-  html[data-layout-theme="classic"] body.home .classic-mobile-search .site-search-form input:focus {
-    border-bottom-color: var(--accent);
-  }
-
-  html[data-layout-theme="classic"] body.home .classic-mobile-search .site-search-form input::placeholder {
-    color: var(--faint);
-  }
-
-  html[data-layout-theme="classic"] body.home .classic-mobile-search .site-search-form button {
-    /* 随笔页没有独立提交按钮：首页保留表单和回车提交能力，视觉上
-     * 隐藏按钮以使输入框与随笔页完全一致。 */
+  html[data-layout-theme="classic"] .sidebar-actions .classic-search-trigger:not([data-home]) {
     display: none;
   }
 
@@ -6604,13 +6410,6 @@ html[data-layout-theme="classic"] .classic-about-header h1 {
   font-weight: 700;
 }
 
-@media (max-width: 640px) {
-  html[data-layout-theme="classic"] body.essay-page .classic-mobile-search,
-  html[data-layout-theme="classic"] body.bits-page .classic-mobile-search {
-    display: none;
-  }
-}
-
 /* ========================================================================
  * Classic article detail — direct counterpart to astro-whono's article page.
  * Keep this isolated from list/home rules: the article deliberately has a
@@ -7255,10 +7054,6 @@ html[data-layout-theme="classic"] .classic-article-detail .comment-submit {
  * theme) and has no search affordance. Search remains available on pages where
  * it belongs, such as the article and bits indexes. */
 @media (max-width: 900px) {
-  html[data-layout-theme="classic"] body.article-page .classic-mobile-search {
-    display: none;
-  }
-
   html[data-layout-theme="classic"] body.article-page .rss-link {
     display: inline-flex;
   }
@@ -7344,4 +7139,22 @@ html[data-layout-theme="classic"] .classic-article-detail .classic-article-prose
 :is(.article-body, .classic-article-prose, .prose) .markdown-table-scroll > table :is(th, td) {
   white-space: nowrap;
   overflow-wrap: normal;
+}
+
+.classic-site-notice {
+  position: fixed;
+  z-index: 110;
+  inset: max(20px, env(safe-area-inset-top)) 16px auto;
+  text-align: center;
+  pointer-events: none;
+}
+.classic-site-notice > span {
+  display: inline-block;
+  padding: 9px 16px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 10%);
+  font-size: 14px;
 }
