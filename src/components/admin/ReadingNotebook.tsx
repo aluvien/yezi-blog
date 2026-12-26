@@ -126,6 +126,8 @@ export default function ReadingNotebook({
       setMessage("");
     };
     document.addEventListener("selectionchange", select);
+    // A reader can select the server-rendered text before this listener mounts.
+    select();
     return () => document.removeEventListener("selectionchange", select);
   }, []);
 

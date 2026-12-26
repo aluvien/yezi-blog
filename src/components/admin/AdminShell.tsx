@@ -19,9 +19,13 @@ export default function AdminShell({ children, siteName, host, pendingCount }: {
   const trigger = useRef<HTMLButtonElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
+  const previousPath = useRef(pathname);
   const location = adminLocation(pathname);
   function close() { dialog.current?.close(); }
   useEffect(() => {
+    // The user may already have scrolled the server-rendered page.
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
     scroll.current?.scrollTo({ top: 0, left: 0 });
     dialog.current?.close();
   }, [pathname]);
