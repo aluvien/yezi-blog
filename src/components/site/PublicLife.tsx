@@ -2,7 +2,6 @@ import PublicLifeView, { type PublicLifeItem } from "./PublicLifeView";
 import { publicTopics } from "@/lib/db/topics";
 import { lifeFonts } from "@/lib/life-fonts";
 import { getCachedSiteSettings } from "@/lib/server-data";
-import { PageFonts } from "./PageFonts";
 import { queryPublicLife } from "@/lib/knowledge/queries";
 import { PUBLIC_ROUTES } from "@/lib/site-navigation";
 import type { KnowledgeItem } from "@/lib/knowledge/types";
@@ -104,9 +103,13 @@ export default function PublicLife({
   }
   const content = { topics: publicTopics(), featured: featured.map(present), items: items.map(present) };
   const fonts = !topic && !query && type === "all" && page === 1 ? lifeFonts(getCachedSiteSettings(), content) : null;
+  // Only the timeline title should compete with the render-blocking CSS.
+  // Match the face by name since a new subset may still be generating.
+  const titleFont = fonts?.hrefs.find((href) => href.endsWith("/noto-serif-sc-600.woff2"));
   return (
     <>
-      {fonts && <PageFonts {...fonts} />}
+      {titleFont && <link rel="preload" as="font" href={titleFont} type="font/woff2" crossOrigin="anonymous" />}
+      {fonts?.css && <style>{fonts.css}</style>}
       <PublicLifeView
         {...content}
         owner={owner}

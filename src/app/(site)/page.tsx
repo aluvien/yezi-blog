@@ -1,5 +1,4 @@
-import { homeFontAssets } from "@/lib/home-fonts";
-import { PageFonts } from "@/components/site/PageFonts";
+import { homeFonts } from "@/lib/home-fonts";
 import type { Metadata } from "next";
 import { getSiteAuthor, site } from "@/lib/site";
 import { getAuthorAvatar } from "@/lib/author";
@@ -21,10 +20,10 @@ export default function Home() {
   const authorAvatar = getAuthorAvatar(siteSettings) || undefined;
 
   const items = getHomeCards();
-  const fonts = homeFontAssets(siteSettings, items);
+  const fontCss = homeFonts(siteSettings, items);
   return (
     <>
-      <PageFonts css={fonts.css} hrefs={fonts.hrefs.filter((href) => href.endsWith("/noto-serif-sc-400.woff2"))} />
+      {fontCss && <style>{fontCss}</style>}
       <ClassicHome
         items={items}
         siteName={siteSettings.site_name?.trim() || site.name}

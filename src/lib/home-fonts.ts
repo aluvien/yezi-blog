@@ -142,10 +142,6 @@ export function fontBundle(profile: Profile, groups: ReturnType<typeof homeFontG
   return { css: styles.join(""), hrefs };
 }
 
-export function homeFontAssets(settings: Record<string, string>, items: FeedCard[]) {
-  return fontBundle("home", homeFontGroups(settings, items));
-}
-
 export function homeFonts(settings: Record<string, string>, items: FeedCard[]) {
-  return homeFontAssets(settings, items).css;
+  return fontBundle("home", homeFontGroups(settings, items)).css;
 }

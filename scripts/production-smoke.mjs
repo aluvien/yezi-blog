@@ -152,21 +152,28 @@ try {
   const preloads = (html) => html.split("</head>")[0].match(/<link [^>]+>/g)?.filter(
     (tag) => tag.includes('rel="preload"') && tag.includes('as="font"') && tag.includes('href="/fonts/home/'),
   ) || [];
-  for (const [route, expected] of [["/", 1], ["/life", 3]]) {
+  for (const route of ["/", "/life"]) {
     let html;
+    let fonts;
     for (let attempt = 0; attempt < 40; attempt++) {
       html = await (await fetch(baseUrl + route)).text();
-      if (preloads(html).length === expected) break;
+      fonts = [...html.matchAll(/url\("(\/fonts\/home\/[a-f0-9]{24}\/[a-z0-9-]+\.woff2)"\)/g)].map((match) => match[1]);
+      if (route === "/life" ? fonts.length === 3 : fonts.some((url) => url.endsWith("/noto-serif-sc-400.woff2"))) break;
       await wait(100);
     }
     const tags = preloads(html);
-    if (tags.length !== expected) throw new Error(`${route} 首屏字体预载异常 ${tags.length}\n${output.join("")}`);
-    if (route === "/life" && !html.includes('class="content__inner memo-page"')) {
-      throw new Error("小记首份 HTML 缺少时间线样式");
+    if (route === "/") {
+      if (tags.length || !fonts.some((url) => url.endsWith("/noto-serif-sc-400.woff2"))) {
+        throw new Error("首页应保留正文字体包，将预载优先级留给首图和样式表");
+      }
+    } else {
+      if (!html.includes('class="content__inner memo-page"')) throw new Error("小记首份 HTML 缺少时间线样式");
+      const title = fonts.find((url) => url.endsWith("/noto-serif-sc-600.woff2"));
+      if (fonts.length !== 3 || !title || tags.length !== 1 || !tags[0].includes(title) || !/crossorigin=/i.test(tags[0])) {
+        throw new Error(`小记应生成三个字体包，只预载时间线标题\n${output.join("")}`);
+      }
     }
-    for (const tag of tags) {
-      const href = tag.match(/href="([^"]+)"/)[1];
-      if (!/crossorigin=/i.test(tag) || !html.includes(`url("${href}")`)) throw new Error(`无效的字体预载 ${href}`);
+    for (const href of fonts) {
       const response = await fetch(baseUrl + href);
       checkCache(response);
       if (!response.ok || Buffer.from(await response.arrayBuffer()).toString("ascii", 0, 4) !== "wOF2") {
