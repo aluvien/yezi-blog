@@ -2,10 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { attachmentSources, referencedUploadPaths } from "@/lib/attachment-usage";
+import { verifyKnowledgeMedia } from "@/lib/knowledge/media-backup";
 
 export function verifyBackupUploads(dataRoot: string): void {
   const database = new Database(path.join(dataRoot, "blog.db"), { readonly: true, fileMustExist: true });
   try {
+    verifyKnowledgeMedia(database, dataRoot);
     const uploads = path.join(dataRoot, "uploads");
     for (const reference of referencedUploadPaths(attachmentSources(database))) {
       const target = path.resolve(dataRoot, `.${reference}`);

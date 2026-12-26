@@ -13,6 +13,7 @@ export type Topic = {
   count: number;
 };
 export const topicLabels = {
+  note: "笔记",
   post: "随笔",
   moment: "絮语",
   reference: "收藏",
@@ -89,6 +90,7 @@ export function removeTopic(id: number, mergeInto?: number) {
 }
 
 const columns = {
+  note: ["title", "updated_at", "(SELECT uuid FROM knowledge_items WHERE type='note' AND item_id=c.id)", "published_at IS NOT NULL", "markdown,tags"],
   post: ["title", "created_at", "slug", "status='published'", "content,category,tags"],
   moment: ["substr(content,1,100)", "created_at", "''", "1", "content,tags,location"],
   reference: [
@@ -123,7 +125,10 @@ function queryParts(options: Query, publicSlug?: string) {
   const parts = (Object.keys(columns) as TopicType[])
     .filter((type) => !options.type || type === options.type)
     .map((type) => {
-      const [title, time, url, published, fields] = columns[type];
+      const [rawTitle, rawTime, url, published, fields] = columns[type];
+      const snapshot = publicSlug !== undefined && type === "note";
+      const title = snapshot ? "published_title" : rawTitle;
+      const time = snapshot ? "published_at" : rawTime;
       let join = "";
       if (publicSlug !== undefined) {
         join = `JOIN topic_items i ON i.type='${type}' AND i.item_id=c.id AND i.topic_id=(SELECT id FROM topics WHERE slug=? AND visibility='public')`;

@@ -190,7 +190,7 @@ function ClassicLifeEntry({ item, index, compact = false }: { item: LifeFeedItem
   );
 }
 
-function ClassicLifeDetailList({ items }: { items: LifeFeedItem[] }) {
+export function ClassicLifeDetailList({ items }: { items: LifeFeedItem[] }) {
   return (
     <div className="memo-content prose classic-life-content classic-life-content--detail">
       {items.length === 0 ? (

@@ -43,7 +43,7 @@ export default function AdminLoginPage() {
         window.location.replace(capture.ok ? captureDestination(capture.url) : CAPTURE_PATH);
         return;
       }
-      router.replace("/admin");
+      router.replace(new URLSearchParams(window.location.search).get("next") === "knowledge" ? "/life?view=mine" : "/admin");
     } catch {
       setError("无法连接后台服务，请确认网站服务正在运行");
     } finally {

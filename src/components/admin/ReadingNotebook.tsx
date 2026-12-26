@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { addAnnotationAction, removeAnnotationAction, saveReadingProgressAction } from "@/lib/actions/reading";
+import { addAnnotationAction, removeAnnotationAction, saveReadingProgressAction, updateAnnotationAction, relocateAnnotationAction } from "@/lib/actions/reading";
 import type { Annotation, readingState } from "@/lib/admin/reading";
 import styles from "./ReadingNotebook.module.css";
 
@@ -30,20 +30,27 @@ export default function ReadingNotebook({
   contentHash,
   initial,
   html,
+  initialAnnotationId,
 }: {
   referenceId: number;
   contentHash: string;
   initial: ReturnType<typeof readingState>;
   html: string;
+  initialAnnotationId?: number;
 }) {
   const body = useRef<HTMLDivElement>(null);
+  const suppressSelection = useRef(false);
+  const locatedAnnotation = useRef<number | undefined>(undefined);
   const [annotations, setAnnotations] = useState(initial.annotations);
   const [selection, setSelection] = useState<Excerpt | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [progress, setProgress] = useState(initial.position?.progress ?? 0);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(!!initialAnnotationId);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [editNote, setEditNote] = useState("");
+  const [relocating, setRelocating] = useState<number | null>(null);
 
   useEffect(() => {
     const root = body.current;
@@ -101,6 +108,7 @@ export default function ReadingNotebook({
     const root = body.current;
     if (!root) return;
     const select = () => {
+      if (suppressSelection.current) return;
       const selected = window.getSelection();
       if (!selected || selected.isCollapsed || !selected.rangeCount) return;
       const range = selected.getRangeAt(0);
@@ -170,6 +178,40 @@ export default function ReadingNotebook({
     }
   }
 
+  async function update(id: number) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (await updateAnnotationAction(referenceId, id, editNote)) {
+        setAnnotations((current) => current.map((item) => item.id === id ? { ...item, note: editNote.trim() } : item));
+        setEditing(null);
+        setMessage("批注已保存");
+      } else setMessage("保存失败，请刷新页面后重试。");
+    } catch {
+      setMessage("保存失败，请稍后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function relocate() {
+    if (!selection || !relocating || busy) return;
+    setBusy(true);
+    try {
+      if (await relocateAnnotationAction(referenceId, relocating, contentHash, selection.start, selection.quote)) {
+        setAnnotations((current) => current.map((item) => item.id === relocating ? { ...item, ...selection, contentHash } : item));
+        setRelocating(null);
+        setSelection(null);
+        setMessage("已关联到当前正文");
+        window.getSelection()?.removeAllRanges();
+      } else setMessage("关联失败，请刷新页面后重试。");
+    } catch {
+      setMessage("关联失败，请稍后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function jump(annotation: Annotation) {
     const range = body.current && textRange(body.current, annotation);
     if (!range || annotation.contentHash !== contentHash) {
@@ -179,10 +221,35 @@ export default function ReadingNotebook({
     setExpanded(false);
     const scroll = body.current?.closest<HTMLElement>(".admin-workspace-scroll") ?? document.documentElement;
     scroll.scrollTop += range.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 150;
+    const selected = window.getSelection();
+    suppressSelection.current = true;
+    selected?.removeAllRanges();
+    selected?.addRange(range);
+    window.setTimeout(() => { suppressSelection.current = false; }, 200);
     setSelection(null);
     setNote("");
     setMessage("");
   }
+
+  useEffect(() => {
+    if (!initialAnnotationId || locatedAnnotation.current === initialAnnotationId || !body.current) return;
+    const annotation = annotations.find((item) => item.id === initialAnnotationId);
+    if (!annotation) return;
+    locatedAnnotation.current = initialAnnotationId;
+    if (annotation.contentHash !== contentHash) {
+      return;
+    }
+    const range = textRange(body.current, annotation);
+    if (!range) return;
+    const frame = requestAnimationFrame(() => {
+      range.startContainer.parentElement?.scrollIntoView({ block: "center" });
+      suppressSelection.current = true;
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+      window.setTimeout(() => { suppressSelection.current = false; }, 200);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [initialAnnotationId, contentHash, annotations]);
 
   return (
     <>
@@ -206,9 +273,19 @@ export default function ReadingNotebook({
                 <button type="button" className="block w-full text-left leading-5" onClick={() => jump(item)}>
                   {item.quote}
                 </button>
-                {item.note && <p className="mt-1 whitespace-pre-wrap">{item.note}</p>}
+                {editing === item.id ? (
+                  <div>
+                    <textarea aria-label="编辑批注" maxLength={2000} value={editNote} onChange={(event) => setEditNote(event.target.value)} />
+                    <button type="button" disabled={busy} onClick={() => void update(item.id)}>保存修改</button>
+                    <button type="button" onClick={() => setEditing(null)}>取消编辑</button>
+                  </div>
+                ) : item.note && <p className="mt-1 whitespace-pre-wrap">{item.note}</p>}
                 <div className="mt-1 flex items-center justify-between gap-2">
                   <span>{item.contentHash !== contentHash ? "旧版缓存" : "点击原文定位"}</span>
+                  <button type="button" disabled={busy} onClick={() => { setEditing(item.id); setEditNote(item.note); }}>编辑</button>
+                  {item.contentHash !== contentHash && <button type="button" disabled={busy} onClick={() => {
+                    setRelocating(item.id); setExpanded(false); setMessage("请在当前正文中选中对应文字，然后确认关联。");
+                  }}>重新关联</button>}
                   <button type="button" disabled={busy} onClick={() => void remove(item.id)}>
                     删除
                   </button>
@@ -226,6 +303,12 @@ export default function ReadingNotebook({
       {selection && (
         <aside className={styles.composer} aria-label="添加批注">
           <p className="line-clamp-2">{selection.quote}</p>
+          {relocating ? (
+            <div className="mt-2 flex justify-end gap-3">
+              <button type="button" onClick={() => { setSelection(null); setRelocating(null); }}>取消关联</button>
+              <button type="button" disabled={busy} onClick={() => void relocate()}>确认关联</button>
+            </div>
+          ) : <>
           <textarea
             className="mt-2 w-full rounded-lg border px-2 py-1"
             placeholder="写下批注（可选）"
@@ -250,6 +333,7 @@ export default function ReadingNotebook({
               {note.trim() ? "保存批注" : "保存划线"}
             </button>
           </div>
+          </>}
         </aside>
       )}
     </>

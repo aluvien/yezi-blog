@@ -44,11 +44,11 @@ function isSafeMarkdownUrl(value: string) {
   }
 }
 
-export default function PostForm({ post, initialAttachments = [], initialReferences = [], sourceReferenceId, initialHistory, topics, incoming = [], categories = [], usedTags = [], openReferenceDialog = false }: { post?: Post; initialAttachments?: Attachment[]; initialReferences?: ArticleReferenceSnapshot[]; sourceReferenceId?: number; initialHistory: Revision[]; incoming?: LinkedPost[]; topics: { id: number; name: string }[]; categories?: string[]; usedTags?: Array<{ tag: string; count: number }>; openReferenceDialog?: boolean }) {
+export default function PostForm({ knowledgeSeed, post, initialAttachments = [], initialReferences = [], sourceReferenceId, initialHistory, topics, incoming = [], categories = [], usedTags = [], openReferenceDialog = false }: { knowledgeSeed?: {title:string;content:string;origin:string}; post?: Post; initialAttachments?: Attachment[]; initialReferences?: ArticleReferenceSnapshot[]; sourceReferenceId?: number; initialHistory: Revision[]; incoming?: LinkedPost[]; topics: { id: number; name: string }[]; categories?: string[]; usedTags?: Array<{ tag: string; count: number }>; openReferenceDialog?: boolean }) {
   const router = useRouter();
   const seed = sourceReferenceId ? initialReferences[0] : undefined;
-  const initialTitle = post?.title ?? seed?.title ?? "";
-  const initialContent = post?.content ?? (seed ? `${encodeArticleReferenceMarker(seed)}\n\n` : "");
+  const initialTitle = post?.title ?? knowledgeSeed?.title ?? seed?.title ?? "";
+  const initialContent = post?.content ?? (knowledgeSeed?.content || "") + (seed ? `${encodeArticleReferenceMarker(seed)}\n\n` : "");
   const [title, setTitle] = useState(initialTitle);
   const [seoDescription, setSeoDescription] = useState(post?.seo_description ?? "");
   const [seoNoindex, setSeoNoindex] = useState(post?.seo_noindex === 1);
@@ -101,7 +101,7 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
     setPreview(false);
   }
   const draft = useEditorDraft<PostEditorDraft>({
-    draftKey: sourceReferenceId ? `post:new:${sourceReferenceId}` : `post:${post?.id ?? "new"}`,
+    draftKey: knowledgeSeed ? `post:new:${knowledgeSeed.origin}` : sourceReferenceId ? `post:new:${sourceReferenceId}` : `post:${post?.id ?? "new"}`,
     value: draftValue,
     initial: { title: initialTitle, slug: post?.slug ?? "", category: post?.category ?? "", tags: parsePostTags(post?.tags).join(", "), content: initialContent, cover: post?.cover ?? null, status: post?.status ?? "draft", attachments: initialAttachments, referenceSnapshots: initialReferences, seoDescription: post?.seo_description ?? "", seoNoindex: post?.seo_noindex === 1 },
     validate: isPostEditorDraft,
@@ -115,7 +115,7 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
         const data = { title, slug, content, cover, category, tags, attachmentIds: attachments.map((attachment) => attachment.id), referenceSnapshots, status, seoDescription, seoNoindex };
         const save = (confirmPrivateReferences: boolean) => post
           ? updatePostAction(post.id, { ...data, confirmPrivateReferences })
-          : createPostAction({ ...data, confirmPrivateReferences }, sourceReferenceId);
+          : createPostAction({ ...data, confirmPrivateReferences }, sourceReferenceId, knowledgeSeed?.origin);
         let r = await save(false);
         if (!r.ok && r.privateReferences?.length) {
           const titles = r.privateReferences.map(title => `《${title}》`).join("\n");
@@ -456,7 +456,7 @@ export default function PostForm({ post, initialAttachments = [], initialReferen
       </div>
       <div className="admin-card admin-form-panel admin-editor-main">
         <EditorDraftNotice draft={draft} />
-        <PostHistory scope={{ postId: post?.id, referenceId: sourceReferenceId }} initial={initialHistory}
+        <PostHistory scope={{ origin:knowledgeSeed?.origin, postId: post?.id, referenceId: sourceReferenceId }} initial={initialHistory}
           value={draftValue} enabled={!pending && !draft.offer && (draft.dirty || Boolean(seed && !initialHistory.length))}
           restore={restore} />
         <div>

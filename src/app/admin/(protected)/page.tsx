@@ -61,6 +61,7 @@ export default function AdminDashboard() {
 
       <section className={`admin-card ${styles.quickCollect}`} aria-label="快捷收集">
         <h2>快捷收集</h2>
+        <Link href="/life?view=mine" className="admin-button admin-button-secondary">打开我的知识库</Link>
         <AdminReferenceAddButton />
       </section>
       <PendingReferenceRefresh ids={recentReferences.filter(item => item.parse_status === "pending").map(item => item.id)} />

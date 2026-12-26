@@ -35,7 +35,7 @@ export default async function TrashPage({ searchParams }: { searchParams: Promis
     <div className="admin-page admin-library-tools flex flex-col gap-4">
       <AdminPageHeader
         title="内容回收站"
-        description="恢复时沿用原来的公开状态。若发现相同网址或文章地址，当前内容会保留，不会被覆盖。"
+        description="笔记恢复为私密，其他内容沿用原来的公开状态。若发现相同网址或文章地址，当前内容会保留，不会被覆盖。"
         actions={
           <Link href="/admin/attachments" className="admin-button admin-button-secondary">
             附件回收站

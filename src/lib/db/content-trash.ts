@@ -1,10 +1,11 @@
 import { db, now } from "./core";
 import { contentTables } from "./knowledge-schema";
 
-type Kind = "post" | "moment" | "reference";
+type Kind = "note" | "post" | "moment" | "reference";
 type Row = Record<string, string | number | null>;
 type Snapshot = Record<string, Row[]>;
 const related = {
+  note: ["note_revisions"],
   post: ["post_short_links", "post_tags", "article_references", "editor_revisions"],
   reference: ["reference_reading", "reference_annotations"],
   moment: [],
@@ -20,8 +21,8 @@ export function moveToTrash(type: Kind, id: number) {
   const collect = (name: string, where: string, ...args: (number | string)[]) => {
     snapshot[name] = db.prepare(`SELECT * FROM ${name} WHERE ${where}`).all(...args) as Row[];
   };
-  for (const name of related[type]) collect(name, type === "post" ? "post_id=?" : "reference_id=?", id);
-  if (type !== "reference") for (const name of activity) collect(name, "target_type=? AND target_id=?", type, id);
+  for (const name of related[type]) collect(name, type === "note" ? "note_id=?" : type === "post" ? "post_id=?" : "reference_id=?", id);
+  if (type === "post" || type === "moment") for (const name of activity) collect(name, "target_type=? AND target_id=?", type, id);
   if (type === "post")
     snapshot.attachments = db.prepare("SELECT id,path FROM attachments WHERE post_id=?").all(id) as Row[];
   if (type === "moment")
@@ -63,9 +64,10 @@ export function recoverContent(trashId: number) {
         data[table][0].parse_status = "failed";
         data[table][0].parse_error = "已从回收站恢复，请重新解析。";
       }
+      if (type === "note") Object.assign(data[table][0], {published_at:null,published_title:"",published_markdown:""});
       insert(table, data[table][0]);
       for (const name of related[type]) for (const row of data[name]) insert(name, row);
-      if (type !== "reference") for (const name of activity) for (const row of data[name]) insert(name, row);
+      if (type === "post" || type === "moment") for (const name of activity) for (const row of data[name]) insert(name, row);
       if (type === "post")
         for (const row of data.attachments)
           db.prepare("UPDATE attachments SET post_id=? WHERE id=? AND path=? AND post_id IS NULL").run(

@@ -12,6 +12,7 @@ import { stat } from "node:fs/promises";
 function validScope(scope: EditorScope) {
   return (
     scope &&
+    (scope.origin === undefined || /^(note:[a-f0-9-]{36}|excerpt:\d+:\d+)$/.test(scope.origin)) &&
     (scope.postId === undefined || (Number.isSafeInteger(scope.postId) && scope.postId > 0 && getPost(scope.postId))) &&
     (scope.referenceId === undefined || (Number.isSafeInteger(scope.referenceId) && scope.referenceId > 0))
   );

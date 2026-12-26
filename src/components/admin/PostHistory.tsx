@@ -25,7 +25,7 @@ export default function PostHistory({
   const saved = useRef("");
   const inFlight = useRef<Promise<void> | null>(null);
   const serialized = JSON.stringify(value);
-  const { postId, referenceId } = scope;
+  const { postId, referenceId, origin } = scope;
 
   useEffect(() => {
     if (!enabled || serialized === saved.current || loading) return;
@@ -33,7 +33,7 @@ export default function PostHistory({
     const timer = window.setTimeout(async () => {
       await inFlight.current;
       if (cancelled || serialized === saved.current) return;
-      const request = saveEditorDraftAction({ postId, referenceId }, JSON.parse(serialized), latest.current)
+      const request = saveEditorDraftAction({ postId, referenceId, origin }, JSON.parse(serialized), latest.current)
         .then((result) => {
           if (!result.ok) {
             setMessage(result.error);
@@ -53,7 +53,7 @@ export default function PostHistory({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [enabled, serialized, postId, referenceId, loading]);
+  }, [enabled, serialized, postId, referenceId, origin, loading]);
 
   async function recover(revision: Revision) {
     if (!window.confirm("恢复此版本会替换编辑框中的内容，保存后才会更新文章。继续恢复？")) return;

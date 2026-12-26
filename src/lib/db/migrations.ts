@@ -1,3 +1,4 @@
+import { addKnowledgePlatform } from "./platform-schema";
 import { addKnowledgeLibrary } from "./knowledge-schema";
 import type Database from "better-sqlite3";
 import { hashIp } from "@/lib/ip-hash";
@@ -433,6 +434,7 @@ const MIGRATIONS: readonly Migration[] = [
     },
   },
   { version: 22, name: "private-library-and-topics", up: addKnowledgeLibrary },
+  { version: 23, name: "personal-knowledge-platform", up: addKnowledgePlatform },
 ];
 
 export const LATEST_DB_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

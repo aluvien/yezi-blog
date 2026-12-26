@@ -49,7 +49,8 @@ export default async function AdminPostsPage({ searchParams }: {
           <summary className="cursor-pointer text-sm font-medium">待继续写作的服务器草稿（{newDrafts.length}）</summary>
           <ul className="mt-2 space-y-2">
             {newDrafts.map(draft => <li key={draft.id}>
-              <Link className="flex items-center justify-between gap-3 text-sm" href={draft.referenceId
+              <Link className="flex items-center justify-between gap-3 text-sm" href={draft.origin?.startsWith("note:") ? "/admin/posts/new?note="+draft.origin.slice(5)
+                : draft.origin?.startsWith("excerpt:") ? "/admin/posts/new?referenceId="+draft.origin.split(":")[1]+"&excerpt="+draft.origin.split(":")[2] : draft.referenceId
                 ? `/admin/posts/new?referenceId=${draft.referenceId}` : "/admin/posts/new"}>
                 <span className="truncate">{draft.title || "未命名草稿"}</span>
                 <time className="shrink-0 text-xs text-neutral-500" dateTime={draft.savedAt}>{formatDate(draft.savedAt)}</time>

@@ -75,7 +75,7 @@ export function proxy(request: NextRequest) {
   // held too: an expired session check is allowed to delete its DB record.
   // QQ metadata GETs can populate the persistent metadata cache on a miss.
   const methodCanWrite = !["GET", "HEAD", "OPTIONS"].includes(request.method);
-  const routeMayWriteOnGet = pathname === "/api/music/qq" || adminRoute;
+  const routeMayWriteOnGet = pathname === "/api/music/qq" || adminRoute || pathname === "/life" || pathname.startsWith("/api/knowledge/");
   if (isDeploymentWriteHoldActive() && (methodCanWrite || routeMayWriteOnGet)) {
     const response = pathname.startsWith("/api/")
       ? NextResponse.json({ error: "正在完成安全部署，请稍后重试" }, { status: 503, headers: { "cache-control": "no-store" } })

@@ -1,0 +1,107 @@
+.reader {
+  min-width: 0;
+  color: var(--text, var(--foreground));
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.reader h2 {
+  font-size: 1.55rem;
+  line-height: 1.35;
+  margin: 0.4rem 0;
+}
+.eyebrow {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0.8rem 0 1.2rem;
+  font-size: 0.9rem;
+}
+.actions a {
+  color: var(--accent);
+}
+.details {
+  border-top: 1px solid var(--divider, #ddd);
+  padding: 0.8rem 0;
+}
+.details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.summary {
+  border-left: 2px solid var(--accent);
+  padding: 0.2rem 1rem;
+  margin: 1rem 0;
+}
+.form {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.form label {
+  display: grid;
+  gap: 0.25rem;
+}
+.form input,
+.form textarea,
+.form select {
+  width: 100%;
+  border: 1px solid var(--divider, #ccc);
+  border-radius: 0.35rem;
+  padding: 0.55rem;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+}
+.form input[type="checkbox"] {
+  width: auto;
+  margin-right: 0.4rem;
+}
+.form fieldset label {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 1rem;
+}
+.form button,
+.excerpt button {
+  min-height: 44px;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--divider, #ccc);
+  border-radius: 0.4rem;
+}
+.excerpt {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--divider, #ddd);
+}
+.excerpt blockquote {
+  margin: 0.4rem 0;
+  padding-left: 1rem;
+  border-left: 2px solid var(--accent);
+}
+.excerpt nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+.muted {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.reader :global(.article-reference-reader-content) {
+  line-height: 1.9;
+}
+.reader :global(.article-reference-reader-content p) {
+  margin: 1em 0;
+}
+.reader :global(.article-reference-reader-content img) {
+  max-width: 100%;
+  height: auto;
+}
+.reader :global(.article-reference-reader-content pre) {
+  overflow: auto;
+  padding: 1rem;
+}

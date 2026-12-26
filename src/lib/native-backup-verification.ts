@@ -2,11 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { attachmentSources, referencedUploadPaths } from "./attachment-usage";
+import { verifyKnowledgeMedia } from "./knowledge/media-backup";
 
 /** Validate a detached snapshot, never a live WAL database. */
 export function verifyNativeBackupUploads(databasePath: string, uploadDirectory: string): void {
   const database = new Database(databasePath, { readonly: true, fileMustExist: true });
   try {
+    verifyKnowledgeMedia(database, path.dirname(uploadDirectory));
     const expected = new Map<string, number | undefined>(referencedUploadPaths(attachmentSources(database)).map(value => [value, undefined]));
     if (database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'attachments'").get()) {
       const attachments = database.prepare("SELECT path, size FROM attachments").all() as Array<{ path: string; size: number }>;

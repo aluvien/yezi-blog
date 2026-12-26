@@ -52,6 +52,8 @@ function ReferenceFilters({ filters, topics, categories, tags }: {
           <input key={name} type="hidden" name={name} value={filters.get(name)!} />
         ))}
         <input type="search" name="q" aria-label="搜索收藏" maxLength={120} placeholder="搜索标题、作者、来源、备注或正文" defaultValue={filters.get("q") ?? ""} />
+        <details className="admin-advanced-filters"><summary>更多筛选</summary>
+        <div className="admin-advanced-filters-fields">
         <select aria-label="主题" name="topic" defaultValue={filters.get("topic") ?? ""}>
           <option value="">全部主题</option>
           {topics.map(topic => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
@@ -80,6 +82,7 @@ function ReferenceFilters({ filters, topics, categories, tags }: {
           <option value="">全部标签</option>
           {tags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
         </select>
+        </div></details>
         <button type="submit" className="admin-button admin-button-secondary"><Search size={15} aria-hidden="true" />筛选</button>
         {filters.size > 0 && <Link href="/admin/references">清除筛选</Link>}
       </form>

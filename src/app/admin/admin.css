@@ -1535,3 +1535,27 @@ html[data-theme="dark"] .admin-workspace .admin-status-tag.is-good { color: #a3c
     grid-template-columns:minmax(0,1fr);
   }
 }
+
+.admin-advanced-filters { width: 100%; }
+.admin-advanced-filters summary { cursor: pointer; padding: 9px 0; }
+.admin-advanced-filters-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 639px) { .admin-advanced-filters-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.admin-knowledge-search { width: min(600px, calc(100% - 32px)); max-height: min(75vh, 700px); padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--paper); color: var(--foreground); box-shadow: 0 20px 60px #0003; }
+.admin-knowledge-search::backdrop { background: #0008; }
+.admin-knowledge-search-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.admin-knowledge-search-header h2 { font-size: 17px; font-weight: 600; }
+.admin-knowledge-search-header button { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+.admin-knowledge-search input { width: 100%; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 16px; }
+.admin-knowledge-search-status { margin: 12px 0; color: var(--muted); font-size: 13px; }
+.admin-knowledge-search ul { margin: 0; padding: 0; list-style: none; }
+.admin-knowledge-search li button { width: 100%; text-align: left; padding: 12px; border-radius: 8px; display: grid; gap: 4px; }
+.admin-knowledge-search li button.is-selected, .admin-knowledge-search li button:hover { background: var(--soft); }
+.admin-knowledge-search li small { color: var(--muted); }
+.admin-batch-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.admin-batch-actions button, .admin-batch-actions select, .admin-batch-actions input { min-height: 40px; border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; }
+.admin-batch-actions label { display: inline-flex; align-items: center; gap: 4px; }
+.admin-knowledge-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.admin-knowledge-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.admin-knowledge-list-title { flex: 1; min-width: 160px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.admin-knowledge-list-title small { color: var(--muted); }
+.admin-knowledge-list li button, .admin-knowledge-list li select { min-height: 40px; padding: 5px 8px; }

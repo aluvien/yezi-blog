@@ -34,9 +34,9 @@ export type GeneratePostSlugResult =
 
 /** Server Action 入口：只做 Cookie 会话鉴权，业务逻辑在 @/lib/admin/posts。 */
 
-export async function createPostAction(data: PostInput, referenceId?: number): Promise<ActionResult> {
+export async function createPostAction(data: PostInput, referenceId?: number, origin?: string): Promise<ActionResult> {
   await requireAdmin();
-  return createPostEntry(data, { referenceId: Number.isSafeInteger(referenceId) && referenceId! > 0 ? referenceId : undefined });
+  return createPostEntry(data, { origin, referenceId: Number.isSafeInteger(referenceId) && referenceId! > 0 ? referenceId : undefined });
 }
 
 export async function updatePostAction(id: number, data: PostInput): Promise<ActionResult> {

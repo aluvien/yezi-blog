@@ -4,10 +4,11 @@ import { isPostEditorDraft, type PostEditorDraft } from "@/lib/editor-draft";
 import { parsePostTags } from "@/lib/post-tags";
 
 export type Revision = { id: number; savedAt: string; committed: boolean; title: string };
-export type EditorScope = { postId?: number; referenceId?: number };
+export type EditorScope = { postId?: number; referenceId?: number; origin?: string };
 
-export function editorKey({ postId, referenceId }: EditorScope): string {
+export function editorKey({ postId, referenceId, origin }: EditorScope): string {
   if (postId) return `post:${postId}`;
+  if (origin && /^(note:[a-f0-9-]{36}|excerpt:\d+:\d+)$/.test(origin)) return `post:new:${origin}`;
   return referenceId ? `post:new:${referenceId}` : "post:new";
 }
 
@@ -49,14 +50,14 @@ export function listNewDrafts() {
       WHERE draft_key >= 'post:new' AND draft_key < 'post:new;'
       GROUP BY draft_key
     )
-    SELECT r.id, r.saved_at AS savedAt, r.title, source.id AS referenceId
+    SELECT r.id, r.saved_at AS savedAt, r.title, source.id AS referenceId, substr(r.draft_key,10) AS origin
     FROM recent JOIN editor_revisions r ON r.id = recent.id
     LEFT JOIN reference_library source ON source.id = CAST(substr(r.draft_key, 10) AS INTEGER)
-    WHERE r.post_id IS NULL AND (r.draft_key = 'post:new' OR source.id IS NOT NULL)
+    WHERE r.post_id IS NULL AND (r.draft_key = 'post:new' OR source.id IS NOT NULL OR r.draft_key LIKE 'post:new:note:%' OR r.draft_key LIKE 'post:new:excerpt:%')
     ORDER BY r.id DESC LIMIT 20
   `,
     )
-    .all() as Array<{ id: number; savedAt: string; title: string; referenceId: number | null }>;
+    .all() as Array<{ id: number; savedAt: string; title: string; referenceId: number | null; origin:string }>;
 }
 
 export function readRevision(scope: EditorScope, id: number): PostEditorDraft | null {

@@ -2,6 +2,7 @@ import { BASE_SCHEMA_SQL } from "./schema";
 import type Database from "better-sqlite3";
 
 export const contentTables = {
+  note: "notes",
   post: "posts",
   moment: "moments",
   life_event: "life_events",
@@ -59,6 +60,7 @@ export function addKnowledgeLibrary(db: Database.Database) {
     CREATE INDEX idx_reference_annotations_ref ON reference_annotations(reference_id,id DESC);
   `);
   for (const [type, table] of Object.entries(contentTables)) {
+    if (type === "note") continue;
     db.exec(`CREATE TRIGGER cleanup_topics_${table} AFTER DELETE ON ${table} BEGIN
       DELETE FROM topic_items WHERE type='${type}' AND item_id=old.id;
       DELETE FROM reference_relations WHERE target_type='${type}' AND target_id=old.id;

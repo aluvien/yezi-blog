@@ -1,0 +1,464 @@
+.note,
+.dialog {
+  color: var(--text, var(--foreground));
+  font-family: var(--font-copy, inherit);
+  font-size: 15px;
+  line-height: 1.65;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note button,
+.dialog button,
+.dialog a.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  text-decoration: none;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.note button:hover,
+.dialog button:hover,
+.note button[aria-pressed="true"],
+.note button[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+
+.note button:disabled,
+.dialog button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.note button.primary,
+.dialog button.primary,
+.dialog a.primary {
+  padding-inline: 15px;
+  color: var(--bg, var(--paper));
+  background: var(--text, var(--foreground));
+}
+
+.note button.primary:hover,
+.dialog button.primary:hover,
+.dialog a.primary:hover {
+  color: var(--bg, var(--paper));
+  background: var(--accent);
+}
+
+.note :focus-visible,
+.dialog :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.header,
+.footer,
+.actions,
+.toolbar,
+.tableTools,
+.bubble {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.header {
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.header h2 {
+  font-size: 19px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.visibility {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--muted);
+  margin-right: auto;
+}
+
+.visibility a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.note .title,
+.note .tags,
+.field input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+}
+
+.note .title {
+  font-size: clamp(23px, 3vw, 30px);
+  line-height: 1.45;
+  font-weight: 600;
+  font-family: var(--font-readable, inherit);
+}
+
+.note .tags {
+  font-size: 14px;
+  line-height: 1.7;
+  margin-bottom: 12px;
+}
+
+.note input::placeholder,
+.field input::placeholder {
+  color: var(--muted);
+}
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg, var(--paper));
+  border-block: 1px solid var(--border);
+  padding: 4px 0;
+  gap: 2px;
+}
+
+.toolbar button,
+.bubble button {
+  min-width: 36px;
+  padding-inline: 7px;
+}
+
+.more {
+  position: relative;
+}
+
+.choices,
+.bubble {
+  background: var(--bg, var(--paper));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 22px #0001;
+  padding: 5px;
+}
+
+.choices {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  max-height: min(55dvh, 440px);
+  overflow: auto;
+  min-width: 148px;
+}
+
+.choices button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.bubble {
+  z-index: 5;
+  flex-wrap: nowrap;
+}
+
+.tableTools {
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.document {
+  overflow-wrap: anywhere;
+  color: inherit;
+  font-family: var(--font-readable, inherit);
+  font-size: 16px;
+  line-height: 1.85;
+  min-width: 0;
+  padding-block: 18px;
+}
+
+.note .document[contenteditable="true"] {
+  min-height: min(43dvh, 460px);
+  outline: none;
+  caret-color: var(--accent);
+}
+
+.document:global(.ProseMirror):has(> p:only-child > br:only-child)::before {
+  position: absolute;
+  pointer-events: none;
+  content: attr(data-placeholder);
+  color: var(--muted);
+}
+
+.document p,
+.document ul,
+.document ol,
+.document pre,
+.document blockquote {
+  margin: 0.7em 0;
+}
+
+.document > :first-child {
+  margin-top: 0;
+}
+
+.document :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  line-height: 1.5;
+  margin: 1.3em 0 0.5em;
+}
+
+.document h1 {
+  font-size: 1.5em;
+}
+.document h2 {
+  font-size: 1.3em;
+}
+.document h3 {
+  font-size: 1.15em;
+}
+
+.document :is(ol, ul) {
+  padding-left: 1.5em;
+}
+
+.document ul {
+  list-style: disc;
+}
+.document ol {
+  list-style: decimal;
+}
+
+.document li > p {
+  margin: 0.15em 0;
+}
+
+.document ul[data-type="taskList"] {
+  padding-left: 0;
+  list-style: none;
+}
+
+.document li[data-type="taskItem"] {
+  display: flex;
+  gap: 0.45em;
+  align-items: flex-start;
+}
+
+.document input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.document blockquote {
+  padding-left: 1em;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+
+.document :is(pre, code),
+.source {
+  font-family: var(--font-mono, monospace);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  font-size: 0.9em;
+  border-radius: 4px;
+}
+
+.document pre,
+.source {
+  white-space: pre-wrap;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+
+.document pre code {
+  font-size: inherit;
+  background: none;
+}
+
+.document a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.document img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 18px auto;
+}
+
+.document :global(.ProseMirror-selectednode) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.document table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin-block: 18px;
+}
+
+.document :is(th, td) {
+  border: 1px solid var(--border);
+  padding: 5px 8px;
+  vertical-align: top;
+  min-width: 0;
+}
+
+.document th,
+.document :global(.selectedCell) {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.footer {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  border-top: 1px solid var(--border);
+  padding-block: 6px;
+  background: var(--bg, var(--paper));
+}
+
+.footer [role="status"] {
+  font-size: 13px;
+  color: var(--muted);
+  margin-right: auto;
+}
+
+.error {
+  color: var(--accent);
+  margin-top: 10px;
+}
+
+.dialog {
+  background: var(--bg, var(--paper));
+  width: min(580px, calc(100vw - 28px));
+  max-height: 82dvh;
+  border: 1px solid var(--border);
+  padding: 20px;
+  margin: auto;
+  border-radius: 9px;
+  box-shadow: 0 16px 80px #0002;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: #18120e66;
+}
+.dialog p {
+  margin: 12px 0;
+}
+.dialog .field {
+  display: block;
+}
+.dialog .field input {
+  font-size: 16px;
+  padding: 7px 0;
+  margin: 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.results {
+  margin: 0;
+  list-style: none;
+  padding: 0;
+  max-height: 44dvh;
+  overflow-y: auto;
+}
+
+.results li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-block: 8px;
+}
+
+.results li button:only-child {
+  width: 100%;
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+.actions {
+  justify-content: flex-end;
+  margin-top: 18px;
+  gap: 10px;
+}
+
+.preview h1 {
+  font-family: var(--font-readable, inherit);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .note button,
+  .dialog button,
+  .dialog a.primary {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .toolbar {
+    gap: 0;
+  }
+  .toolbar button {
+    min-width: 44px;
+  }
+  .header {
+    margin-bottom: 8px;
+  }
+  .visibility {
+    font-size: 13px;
+    flex-wrap: wrap;
+  }
+  .note .tags {
+    font-size: 16px;
+  }
+  .footer {
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .footer [role="status"] {
+    flex-basis: 100%;
+  }
+  .dialog {
+    padding: 16px;
+  }
+  .document {
+    scroll-margin-block: 60px 100px;
+  }
+  .document li[data-type="taskItem"] label {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
